@@ -23,7 +23,13 @@ export function AssistantView() {
     {
       id: 'welcome-msg',
       role: 'assistant',
-      content: `Hello! I am your BreatheWise Environmental Intelligence Advisor. I have synchronized with the latest atmospheric observations for ${currentLocation.name} (Current AQI: ${airQuality?.current.aqi ?? '...'}, ${airQuality?.current.category ?? '...'}, ${activeStandard} standard). Ask me anything about exposure mitigation, outdoor activity timing, indoor air purification, or sustainable commuting!`,
+      content: `Hello! I am your BreatheWise Environmental Intelligence Advisor. I have synchronized with the latest atmospheric observations for ${
+        currentLocation.name
+      } (Current AQI: ${
+        airQuality?.current.aqi !== null && airQuality?.current.aqi !== undefined
+          ? airQuality.current.aqi
+          : 'Data unavailable'
+      }, ${airQuality?.current.category ?? '...'}, ${activeStandard} standard). Ask me anything about exposure mitigation, outdoor activity timing, indoor air purification, or sustainable commuting!`,
       createdAt: new Date().toISOString(),
     },
   ]);
@@ -50,8 +56,8 @@ export function AssistantView() {
       const payload = {
         message: textToSend.trim(),
         locationName: currentLocation.name,
-        currentAqi: airQuality?.current.aqi ?? 120,
-        dominantPollutant: airQuality?.current.dominantPollutant ?? 'PM2.5',
+        currentAqi: airQuality?.current.aqi ?? null,
+        dominantPollutant: airQuality?.current.dominantPollutant ?? null,
         activeStandard,
         lifestyle: profile.lifestyle,
         transport: profile.transport,

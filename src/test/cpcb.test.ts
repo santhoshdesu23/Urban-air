@@ -67,9 +67,14 @@ describe('CPCB National Air Quality Index (NAQI) Engine', () => {
     expect(result.isSufficientData).toBe(true);
   });
 
-  it('handles negative or NaN concentrations safely', () => {
-    expect(calculateCPCBSubIndex('PM2.5', -10)).toBe(0);
-    expect(calculateCPCBSubIndex('PM2.5', NaN)).toBe(0);
+  it('handles negative or NaN concentrations safely by returning null', () => {
+    expect(calculateCPCBSubIndex('PM2.5', -10)).toBeNull();
+    expect(calculateCPCBSubIndex('PM2.5', NaN)).toBeNull();
+    expect(calculateCPCBSubIndex('PM2.5', Infinity)).toBeNull();
+    expect(calculateCPCBSubIndex('PM2.5', null)).toBeNull();
+    expect(calculateCPCBSubIndex('PM2.5', undefined)).toBeNull();
+    // Genuine zero is preserved
+    expect(calculateCPCBSubIndex('PM2.5', 0)).toBe(0);
   });
 
   it('returns valid health implications', () => {

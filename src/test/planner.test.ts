@@ -27,60 +27,74 @@ const mockAirQuality: AirQualityData = {
     dominantPollutant: 'PM2.5',
     healthImplication: 'Respiratory illness on prolonged exposure',
     cautiousAdvisory: 'Avoid prolonged outdoor exertion.',
+    isSufficientData: true,
+    dataStatus: 'available',
     pollutants: {
       'PM2.5': {
         code: 'PM2.5',
         name: 'PM2.5',
         value: 180,
         unit: 'µg/m³',
+        subIndex: 320,
         safeLimit: 60,
         standardName: 'CPCB',
+        isAvailable: true,
       },
       PM10: {
         code: 'PM10',
         name: 'PM10',
         value: 280,
         unit: 'µg/m³',
+        subIndex: 230,
         safeLimit: 100,
         standardName: 'CPCB',
+        isAvailable: true,
       },
       NO2: {
         code: 'NO2',
         name: 'NO2',
         value: 65,
         unit: 'µg/m³',
+        subIndex: 81,
         safeLimit: 80,
         standardName: 'CPCB',
+        isAvailable: true,
       },
       SO2: {
         code: 'SO2',
         name: 'SO2',
         value: 15,
         unit: 'µg/m³',
+        subIndex: 18,
         safeLimit: 80,
         standardName: 'CPCB',
+        isAvailable: true,
       },
       CO: {
         code: 'CO',
         name: 'CO',
         value: 1.8,
         unit: 'mg/m³',
+        subIndex: 90,
         safeLimit: 2.0,
         standardName: 'CPCB',
+        isAvailable: true,
       },
       O3: {
         code: 'O3',
-        name: 'O3',
+        name: 'Ozone',
         value: 45,
         unit: 'µg/m³',
+        subIndex: 45,
         safeLimit: 100,
         standardName: 'CPCB',
+        isAvailable: true,
       },
     },
     standardBreakdown: {
-      cpcb: { aqi: 320, category: 'Very Poor' },
-      usEpa: { aqi: 280, category: 'Very Unhealthy' },
-      european: { aqi: 5, category: 'Very Poor' },
+      cpcb: { aqi: 320, category: 'Very Poor', isSufficientData: true },
+      usEpa: { aqi: 280, category: 'Very Unhealthy', isAvailable: true },
+      european: { aqi: 5, category: 'Very Poor', isAvailable: true },
     },
   },
   forecast: {
@@ -160,5 +174,26 @@ describe('Personalized AI Daily Routine Planner', () => {
     const earlyMorning = plan.items.find((i) => i.phase === 'early_morning');
 
     expect(earlyMorning?.recommendedAction.toLowerCase()).toContain('open windows');
+  });
+
+  it('provides safe, precautionary guidance when AQI is unavailable (never assumes Good)', () => {
+    const unknownAirQuality: AirQualityData = {
+      ...mockAirQuality,
+      current: {
+        ...mockAirQuality.current,
+        aqi: null,
+        category: 'Insufficient Data',
+        isSufficientData: false,
+        dataStatus: 'insufficient_data',
+        dominantPollutant: null,
+      },
+    };
+
+    const plan = generateDailyPlan(DEFAULT_PLANNER_PROFILE, unknownAirQuality);
+    const earlyMorning = plan.items.find((i) => i.phase === 'early_morning');
+
+    expect(earlyMorning?.title).toContain('Cautious');
+    expect(earlyMorning?.recommendedAction).toContain('unavailable');
+    expect(plan.aqiAtGeneration).toBeNull();
   });
 });

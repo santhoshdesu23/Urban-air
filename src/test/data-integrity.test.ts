@@ -1,0 +1,295 @@
+import { describe, it, expect } from 'vitest';
+import {
+  OpenMeteoAirQualityProvider,
+  sanitizeConcentration,
+  validateOpenMeteoResponse,
+  OpenMeteoApiResponse,
+} from '@/lib/air-quality/open-meteo';
+import {
+  calculateOverallCPCB,
+  calculateCPCBSubIndex,
+  getCPCBCategory,
+} from '@/lib/air-quality/cpcb';
+import { getUSEPACategory, getEuropeanCategory, getAQIColor } from '@/lib/air-quality/standards';
+
+function createMockApiResponse(
+  overrides?: Partial<OpenMeteoApiResponse['hourly']>
+): OpenMeteoApiResponse {
+  const times = [
+    new Date(Date.now() - 3600000).toISOString(),
+    new Date().toISOString(),
+    new Date(Date.now() + 3600000).toISOString(),
+    new Date(Date.now() + 7200000).toISOString(),
+    new Date(Date.now() + 10800000).toISOString(),
+    new Date(Date.now() + 14400000).toISOString(),
+    new Date(Date.now() + 18000000).toISOString(),
+    new Date(Date.now() + 21600000).toISOString(),
+  ];
+
+  return {
+    latitude: 28.61,
+    longitude: 77.2,
+    generationtime_ms: 1.2,
+    utc_offset_seconds: 19800,
+    timezone: 'Asia/Kolkata',
+    hourly: {
+      time: times,
+      pm2_5: [85, 95, 110, 120, 105, 90, 80, 75],
+      pm10: [150, 180, 200, 210, 190, 170, 160, 150],
+      nitrogen_dioxide: [40, 45, 50, 55, 48, 42, 38, 35],
+      sulphur_dioxide: [10, 12, 14, 15, 13, 11, 10, 9],
+      carbon_monoxide: [1200, 1400, 1600, 1500, 1300, 1100, 1000, 900], // in ug/m3 -> 1.4 mg/m3
+      ozone: [30, 35, 40, 45, 38, 32, 28, 25],
+      us_aqi: [165, 172, 178, 182, 175, 168, 162, 158],
+      european_aqi: [4, 4, 4, 4, 4, 3, 3, 3],
+      ...overrides,
+    },
+  };
+}
+
+describe('Data Integrity & Zero Fabricated Values Suite', () => {
+  const provider = new OpenMeteoAirQualityProvider();
+
+  // 1. All pollutant values valid
+  it('1. calculates correct AQI and sub-indices when all pollutants are valid', () => {
+    const raw = createMockApiResponse();
+    const result = provider.normalizeResponse(raw, 'Delhi', 'India');
+
+    expect(result.current.aqi).toBeGreaterThan(0);
+    expect(result.current.isSufficientData).toBe(true);
+    expect(result.current.dataStatus).toBe('available');
+    expect(result.current.dominantPollutant).toBeDefined();
+    expect(result.current.pollutants['PM2.5'].value).toBe(95);
+    expect(result.current.pollutants.PM10.value).toBe(180);
+    expect(result.current.pollutants.CO.value).toBe(1.4); // 1400 ug/m3 -> 1.4 mg/m3
+    expect(result.current.standardBreakdown.usEpa.aqi).toBe(172);
+    expect(result.current.standardBreakdown.european.aqi).toBe(4);
+  });
+
+  // 2. PM2.5 missing
+  it('2. handles missing PM2.5 without inventing values or crashing (relies on PM10)', () => {
+    const raw = createMockApiResponse({
+      pm2_5: [null, null, null, null, null, null, null, null],
+    });
+    const result = provider.normalizeResponse(raw, 'Delhi', 'India');
+
+    expect(result.current.pollutants['PM2.5'].value).toBeNull();
+    expect(result.current.pollutants['PM2.5'].subIndex).toBeNull();
+    expect(result.current.pollutants['PM2.5'].isAvailable).toBe(false);
+    // CPCB NAQI still valid because PM10, NO2, SO2, CO, O3 are present (>=3 with particulate)
+    expect(result.current.isSufficientData).toBe(true);
+    expect(result.current.dominantPollutant).not.toBe('PM2.5');
+    expect(result.current.dominantPollutant).toBe('PM10');
+  });
+
+  // 3. PM10 missing
+  it('3. handles missing PM10 without inventing values (relies on PM2.5)', () => {
+    const raw = createMockApiResponse({
+      pm10: [null, null, null, null, null, null, null, null],
+    });
+    const result = provider.normalizeResponse(raw, 'Delhi', 'India');
+
+    expect(result.current.pollutants.PM10.value).toBeNull();
+    expect(result.current.pollutants.PM10.subIndex).toBeNull();
+    expect(result.current.pollutants.PM10.isAvailable).toBe(false);
+    expect(result.current.isSufficientData).toBe(true);
+    expect(result.current.dominantPollutant).toBe('PM2.5');
+  });
+
+  // 4. NO2 missing
+  it('4. handles missing NO2 without substituting fake default concentrations', () => {
+    const raw = createMockApiResponse({
+      nitrogen_dioxide: [null, null, null, null, null, null, null, null],
+    });
+    const result = provider.normalizeResponse(raw, 'Delhi', 'India');
+
+    expect(result.current.pollutants.NO2.value).toBeNull();
+    expect(result.current.pollutants.NO2.subIndex).toBeNull();
+    expect(result.current.pollutants.NO2.isAvailable).toBe(false);
+    expect(result.current.isSufficientData).toBe(true);
+  });
+
+  // 5. Multiple pollutants missing
+  it('5. handles multiple missing pollutants (PM10, SO2, O3 missing)', () => {
+    const raw = createMockApiResponse({
+      pm10: [null, null, null, null, null, null, null, null],
+      sulphur_dioxide: [null, null, null, null, null, null, null, null],
+      ozone: [null, null, null, null, null, null, null, null],
+    });
+    const result = provider.normalizeResponse(raw, 'Delhi', 'India');
+
+    expect(result.current.pollutants.PM10.value).toBeNull();
+    expect(result.current.pollutants.SO2.value).toBeNull();
+    expect(result.current.pollutants.O3.value).toBeNull();
+    // 3 remaining pollutants: PM2.5, NO2, CO -> exactly satisfies >= 3 with PM2.5!
+    expect(result.current.isSufficientData).toBe(true);
+    expect(result.current.aqi).toBeGreaterThan(0);
+  });
+
+  // 6. All pollutant data missing
+  it('6. produces Insufficient Data and null AQI when all pollutants are null', () => {
+    const raw = createMockApiResponse({
+      pm2_5: [null, null, null, null, null, null, null, null],
+      pm10: [null, null, null, null, null, null, null, null],
+      nitrogen_dioxide: [null, null, null, null, null, null, null, null],
+      sulphur_dioxide: [null, null, null, null, null, null, null, null],
+      carbon_monoxide: [null, null, null, null, null, null, null, null],
+      ozone: [null, null, null, null, null, null, null, null],
+    });
+    const result = provider.normalizeResponse(raw, 'Delhi', 'India');
+
+    expect(result.current.aqi).toBeNull();
+    expect(result.current.category).toBe('Insufficient Data');
+    expect(result.current.dominantPollutant).toBeNull();
+    expect(result.current.isSufficientData).toBe(false);
+    expect(result.current.dataStatus).toBe('insufficient_data');
+    expect(result.current.cautiousAdvisory).toContain('Insufficient pollutant data');
+    expect(result.summaryText).toContain('insufficient pollutant data');
+  });
+
+  // 7. Legitimate zero concentration
+  it('7. preserves genuine 0 concentration and does not treat 0 as missing data', () => {
+    expect(sanitizeConcentration(0)).toBe(0);
+    expect(calculateCPCBSubIndex('PM2.5', 0)).toBe(0);
+    expect(calculateCPCBSubIndex('CO', 0)).toBe(0);
+
+    const cpcb = calculateOverallCPCB({
+      'PM2.5': 0,
+      PM10: 0,
+      NO2: 0,
+    });
+    expect(cpcb.isSufficientData).toBe(true);
+    expect(cpcb.aqi).toBe(0);
+    expect(cpcb.category).toBe('Good');
+  });
+
+  // 8. NaN, Infinity, and invalid numbers
+  it('8. treats NaN, Infinity, -10, and non-numeric inputs as null (unavailable)', () => {
+    expect(sanitizeConcentration(NaN)).toBeNull();
+    expect(sanitizeConcentration(Infinity)).toBeNull();
+    expect(sanitizeConcentration(-Infinity)).toBeNull();
+    expect(sanitizeConcentration(-15)).toBeNull();
+    expect(sanitizeConcentration('invalid')).toBeNull();
+    expect(sanitizeConcentration('')).toBeNull();
+    expect(sanitizeConcentration(undefined)).toBeNull();
+    expect(sanitizeConcentration(null)).toBeNull();
+
+    expect(calculateCPCBSubIndex('PM2.5', NaN)).toBeNull();
+    expect(calculateCPCBSubIndex('PM2.5', Infinity)).toBeNull();
+    expect(calculateCPCBSubIndex('PM2.5', -50)).toBeNull();
+  });
+
+  // 9. Missing US AQI
+  it('9. does not invent or substitute CPCB AQI when US AQI is missing from provider', () => {
+    const raw = createMockApiResponse({
+      us_aqi: [null, null, null, null, null, null, null, null],
+    });
+    const result = provider.normalizeResponse(raw, 'Delhi', 'India');
+
+    expect(result.current.standardBreakdown.usEpa.aqi).toBeNull();
+    expect(result.current.standardBreakdown.usEpa.category).toBe('Unavailable');
+    expect(result.current.standardBreakdown.usEpa.isAvailable).toBe(false);
+    expect(getUSEPACategory(null)).toBe('Unavailable');
+  });
+
+  // 10. Missing European AQI
+  it('10. does not invent a constant 2 when European AQI is missing from provider', () => {
+    const raw = createMockApiResponse({
+      european_aqi: [null, null, null, null, null, null, null, null],
+    });
+    const result = provider.normalizeResponse(raw, 'Delhi', 'India');
+
+    expect(result.current.standardBreakdown.european.aqi).toBeNull();
+    expect(result.current.standardBreakdown.european.category).toBe('Unavailable');
+    expect(result.current.standardBreakdown.european.isAvailable).toBe(false);
+    expect(getEuropeanCategory(null)).toBe('Unavailable');
+  });
+
+  // 11. Insufficient CPCB data (e.g. missing both PM2.5 and PM10, or only 2 pollutants)
+  it('11. refuses to calculate CPCB AQI if fewer than 3 pollutants or missing both PM2.5 and PM10', () => {
+    // Only NO2 and SO2 (no particulate matter)
+    const resultNoParticulate = calculateOverallCPCB({
+      NO2: 40,
+      SO2: 20,
+      CO: 1.0,
+      O3: 30,
+    });
+    expect(resultNoParticulate.isSufficientData).toBe(false);
+    expect(resultNoParticulate.aqi).toBeNull();
+    expect(resultNoParticulate.category).toBe('Insufficient Data');
+
+    // Only PM2.5 and NO2 (only 2 pollutants, requires >=3)
+    const resultTwoPollutants = calculateOverallCPCB({
+      'PM2.5': 80,
+      NO2: 40,
+    });
+    expect(resultTwoPollutants.isSufficientData).toBe(false);
+    expect(resultTwoPollutants.aqi).toBeNull();
+    expect(resultTwoPollutants.category).toBe('Insufficient Data');
+  });
+
+  // 12. Empty forecast time series
+  it('12. throws validation error on empty forecast time array without fabricating data', () => {
+    const malformed = {
+      latitude: 28.61,
+      longitude: 77.2,
+      generationtime_ms: 1.0,
+      utc_offset_seconds: 0,
+      timezone: 'UTC',
+      hourly: {
+        time: [],
+      },
+    };
+
+    expect(() => validateOpenMeteoResponse(malformed)).toThrow(
+      'Air quality provider returned an empty time series.'
+    );
+  });
+
+  // 13. Null forecast entries
+  it('13. preserves nulls in hourly forecast and does not substitute 0 or false outdoors', () => {
+    const raw = createMockApiResponse({
+      pm2_5: [80, null, null, 120, null, null, null, null],
+      pm10: [150, null, null, 200, null, null, null, null],
+    });
+    const result = provider.normalizeResponse(raw, 'Delhi', 'India');
+
+    // Index 1 has missing particulates
+    const secondHour = result.forecast.hourly[1];
+    expect(secondHour.pm25).toBeNull();
+    expect(secondHour.pm10).toBeNull();
+    expect(secondHour.cpcbAqi).toBeNull();
+    expect(secondHour.isFavorableForOutdoor).toBeNull();
+  });
+
+  // 14. Invalid timestamps in time array
+  it('14. handles invalid timestamps without throwing or fabricating fake hours', () => {
+    const raw = createMockApiResponse({
+      time: ['invalid-date', 'not-a-timestamp', '2026-99-99T99:99:99Z'],
+    });
+    const result = provider.normalizeResponse(raw, 'Delhi', 'India');
+    expect(result).toBeDefined();
+    expect(result.forecast.hourly.length).toBeGreaterThan(0);
+  });
+
+  // 15. Malformed API response structure
+  it('15. rejects malformed API responses safely via runtime validation', () => {
+    expect(() => validateOpenMeteoResponse(null)).toThrow('expected JSON object');
+    expect(() => validateOpenMeteoResponse({})).toThrow('missing "hourly"');
+    expect(() => validateOpenMeteoResponse({ hourly: {} })).toThrow('missing or invalid "time"');
+  });
+
+  // 16. Category and Color safety: Insufficient Data never maps to Good or Severe
+  it('16. maps Insufficient Data to neutral slate color and never to Good green or Severe purple', () => {
+    expect(getCPCBCategory(null)).toBe('Insufficient Data');
+    expect(getCPCBCategory(NaN)).toBe('Insufficient Data');
+    expect(getCPCBCategory(-5)).toBe('Insufficient Data');
+
+    const color = getAQIColor('Insufficient Data');
+    expect(color.hex).toBe('#64748b'); // Slate-500 neutral
+    expect(color.bgClass).toContain('slate');
+
+    const unavailColor = getAQIColor('Unavailable');
+    expect(unavailColor.hex).toBe('#64748b');
+  });
+});

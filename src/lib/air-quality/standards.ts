@@ -1,6 +1,9 @@
 import { AQICategoryUSEPA, AQICategoryEuropean, AQIStandard } from '@/types/air-quality';
 
-export function getUSEPACategory(aqi: number): AQICategoryUSEPA {
+export function getUSEPACategory(aqi: number | null | undefined): AQICategoryUSEPA | 'Unavailable' {
+  if (aqi === null || aqi === undefined || isNaN(aqi) || !isFinite(aqi) || aqi < 0) {
+    return 'Unavailable';
+  }
   if (aqi <= 50) return 'Good';
   if (aqi <= 100) return 'Moderate';
   if (aqi <= 150) return 'Unhealthy for Sensitive Groups';
@@ -9,7 +12,12 @@ export function getUSEPACategory(aqi: number): AQICategoryUSEPA {
   return 'Hazardous';
 }
 
-export function getEuropeanCategory(index: number): AQICategoryEuropean {
+export function getEuropeanCategory(
+  index: number | null | undefined
+): AQICategoryEuropean | 'Unavailable' {
+  if (index === null || index === undefined || isNaN(index) || !isFinite(index) || index <= 0) {
+    return 'Unavailable';
+  }
   if (index <= 1) return 'Good';
   if (index === 2) return 'Fair';
   if (index === 3) return 'Moderate';
@@ -50,13 +58,37 @@ export const STANDARDS_INFO: Record<AQIStandard, StandardMeta> = {
   },
 };
 
-export function getAQIColor(category: string): {
+export function getAQIColor(category: string | null | undefined): {
   hex: string;
   bgClass: string;
   textClass: string;
   badgeVariant: 'good' | 'satisfactory' | 'moderate' | 'poor' | 'veryPoor' | 'severe';
 } {
+  if (!category) {
+    return {
+      hex: '#64748b',
+      bgClass: 'bg-slate-100 text-slate-800 border-slate-300',
+      textClass: 'text-slate-600',
+      badgeVariant: 'moderate',
+    };
+  }
+
   const normalized = category.toLowerCase();
+
+  // Explicit handling for missing/unavailable/insufficient categories (Neutral Slate)
+  if (
+    normalized.includes('unavailable') ||
+    normalized.includes('insufficient') ||
+    normalized.includes('unknown') ||
+    normalized.includes('n/a')
+  ) {
+    return {
+      hex: '#64748b',
+      bgClass: 'bg-slate-100 text-slate-800 border-slate-300',
+      textClass: 'text-slate-600',
+      badgeVariant: 'moderate',
+    };
+  }
 
   if (normalized.includes('good')) {
     return {

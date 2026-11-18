@@ -26,9 +26,10 @@ export function generateDailyPlan(
   airQuality: AirQualityData
 ): DailyPlan {
   const currentAqi = airQuality.current.aqi;
-  const dominant = airQuality.current.dominantPollutant;
-  const isHighPollution = currentAqi > 150;
-  const isSevere = currentAqi > 300;
+  const isAqiAvailable = currentAqi !== null;
+  const dominant = airQuality.current.dominantPollutant || 'Particulates';
+  const isHighPollution = isAqiAvailable && currentAqi > 150;
+  const isSevere = isAqiAvailable && currentAqi > 300;
   const bestWindow = airQuality.forecast.bestOutdoorWindow;
   const worstWindow = airQuality.forecast.highestRiskPeriod;
 
@@ -58,7 +59,7 @@ export function generateDailyPlan(
       completed: false,
       skipped: false,
     });
-  } else {
+  } else if (isAqiAvailable) {
     items.push({
       id: 'routine-early-morning',
       phase: 'early_morning',
@@ -77,6 +78,28 @@ export function generateDailyPlan(
       completed: false,
       skipped: false,
     });
+  } else {
+    // Missing / Insufficient Data Safe Precaution
+    items.push({
+      id: 'routine-early-morning',
+      phase: 'early_morning',
+      phaseTitle: 'Early Morning Routine',
+      timeSlot: `${profile.wakeUpTime} AM`,
+      title: 'Cautious Morning Routine (Air Data Unavailable)',
+      recommendedAction:
+        'Air quality index is currently unavailable for your area. Exercise caution before opening windows; inspect outside visibility for ground haze.',
+      reason:
+        'When atmospheric measurements are incomplete, precautionary indoor routine protects vulnerable lungs from unexpected particulate spikes.',
+      aqiContext:
+        'AQI calculation unavailable due to insufficient monitoring data. Individual pollutant sensors may be offline.',
+      personalBenefit: 'Guards against inadvertent exposure to morning stagnation and smog.',
+      environmentalBenefit: 'Zero ambient impact.',
+      estimatedCost: 'Zero cost',
+      difficulty: 'Easy',
+      alternatives: ['Practice 15 minutes of light indoor mobility work with windows closed.'],
+      completed: false,
+      skipped: false,
+    });
   }
 
   // 2. MORNING PREPARATION (Breakfast / Ventilation)
@@ -92,7 +115,9 @@ export function generateDailyPlan(
       : 'Cover all pots and pans with lids while boiling or sauteing; close bedroom doors to isolate cooking aerosols.',
     reason:
       'Cooking over gas or oil generates significant indoor PM2.5, ultrafine particles, and nitrogen dioxide that can exceed outdoor pollution levels.',
-    aqiContext: `Outdoor AQI is ${currentAqi}; indoor spikes should be prevented from compounding ambient exposure.`,
+    aqiContext: isAqiAvailable
+      ? `Outdoor AQI is ${currentAqi}; indoor spikes should be prevented from compounding ambient exposure.`
+      : 'Indoor cooking particles add to baseline exposure; exhaust ventilation is essential regardless of outdoor AQI availability.',
     personalBenefit:
       profile.hasChildren || profile.hasSensitiveMembers
         ? 'Safeguards vulnerable household members from indoor respiratory irritation.'
@@ -101,7 +126,7 @@ export function generateDailyPlan(
     estimatedCost: 'Zero cost',
     difficulty: 'Easy',
     alternatives: [
-      'Use microwave or electric electric kettle where practical to eliminate direct flame combustion.',
+      'Use microwave or electric kettle where practical to eliminate direct flame combustion.',
     ],
     completed: false,
     skipped: false,
@@ -117,7 +142,9 @@ export function generateDailyPlan(
     title: commuteAdvice.title,
     recommendedAction: commuteAdvice.action,
     reason: commuteAdvice.reason,
-    aqiContext: `Peak morning traffic coincides with high particulate density (Worst window today: ${worstWindow?.start || '08:00 - 10:00'}).`,
+    aqiContext: worstWindow
+      ? `Peak morning traffic coincides with high particulate density (Worst window today: ${worstWindow.start} - ${worstWindow.end}).`
+      : 'Morning rush-hour traffic produces peak vehicular NO2 and soot density along arterial roads.',
     personalBenefit: commuteAdvice.personalBenefit,
     environmentalBenefit: commuteAdvice.environmentalBenefit,
     estimatedCost: commuteAdvice.cost,
@@ -162,8 +189,12 @@ export function generateDailyPlan(
       title: 'Continuous Indoor Filtration & Hydration',
       recommendedAction:
         'Keep windows sealed; eat lunch indoors away from active street traffic; stay well-hydrated.',
-      reason: `Severe atmospheric conditions (AQI ${currentAqi}) persist even during midday hours.`,
-      aqiContext: `High ambient particulate burden (${dominant} exceeding safe reference guidelines).`,
+      reason: isAqiAvailable
+        ? `Elevated ambient conditions (AQI ${currentAqi}) persist during midday hours.`
+        : 'Continuous indoor filtration prevents outdoor particle accumulation during busy urban hours.',
+      aqiContext: isAqiAvailable
+        ? `Atmospheric particulate burden (${dominant} at elevated levels).`
+        : 'Forecast data unavailable; maintaining an indoor filter shield is recommended.',
       personalBenefit: 'Hydration maintains mucosal moisture in the upper respiratory tract.',
       environmentalBenefit: 'No direct ambient AQI reduction claimed.',
       estimatedCost: 'Zero cost',
@@ -206,7 +237,9 @@ export function generateDailyPlan(
     title: exerciseAdvice.title,
     recommendedAction: exerciseAdvice.action,
     reason: exerciseAdvice.reason,
-    aqiContext: `Evening AQI is estimated around ${currentAqi}; heavy respiration multiplies particle intake tenfold.`,
+    aqiContext: isAqiAvailable
+      ? `Evening AQI is around ${currentAqi}; heavy respiration multiplies particle intake tenfold.`
+      : 'Evening air quality data is unavailable; caution is advised for intense outdoor cardio.',
     personalBenefit: exerciseAdvice.personalBenefit,
     environmentalBenefit: exerciseAdvice.environmentalBenefit,
     estimatedCost: exerciseAdvice.cost,
@@ -242,11 +275,18 @@ export function generateDailyPlan(
     skipped: false,
   });
 
-  // Calculate exposure hours avoided estimate
-  // If user followed outdoor avoidance during peak hours (e.g. morning + evening):
-  const exposureHoursAvoided = isHighPollution ? (isSevere ? 4.5 : 2.5) : 1.0;
+  const exposureHoursAvoided = isHighPollution
+    ? isSevere
+      ? 4.5
+      : 2.5
+    : isAqiAvailable
+      ? 1.0
+      : 1.5;
 
-  const overallSummary = `Customized for your ${profile.lifestyle.replace('_', ' ')} routine in ${airQuality.location.name}. Current AQI is ${currentAqi} (${airQuality.current.category}). Our schedule strategically shields you during morning and evening particulate peaks while optimizing your travel and indoor air quality.`;
+  const aqiString = isAqiAvailable
+    ? `Current AQI is ${currentAqi} (${airQuality.current.category}).`
+    : 'Current AQI calculation is unavailable due to insufficient data.';
+  const overallSummary = `Customized for your ${profile.lifestyle.replace('_', ' ')} routine in ${airQuality.location.name}. ${aqiString} Our schedule strategically shields you during vulnerable hours while optimizing travel and indoor air quality.`;
 
   return {
     id: `plan-${Date.now()}`,
@@ -262,7 +302,7 @@ export function generateDailyPlan(
 
 function getCommuteAdvice(
   profile: UserPlannerProfile,
-  aqi: number,
+  aqi: number | null,
   _dominant: string
 ): {
   title: string;
@@ -274,7 +314,8 @@ function getCommuteAdvice(
   difficulty: 'Easy' | 'Moderate' | 'Challenging';
   alternatives: string[];
 } {
-  const isHigh = aqi > 150;
+  const isHigh = aqi !== null && aqi > 150;
+  const isUnknown = aqi === null;
 
   if (profile.transport === 'wfh') {
     return {
@@ -295,9 +336,11 @@ function getCommuteAdvice(
     profile.transport === 'bicycle' ||
     profile.transport === 'walking'
   ) {
-    if (isHigh) {
+    if (isHigh || isUnknown) {
       return {
-        title: 'High-Exertion Open Commute Protection',
+        title: isHigh
+          ? 'High-Exertion Open Commute Protection'
+          : 'Precautionary Open Commute Protection',
         action:
           'Wear a well-fitted, certified N95 or FFP2 respirator with adjustable nose-clip throughout transit. If possible, consider public metro or bus for this leg.',
         reason:
@@ -364,7 +407,7 @@ function getCommuteAdvice(
 
 function getExerciseAdvice(
   profile: UserPlannerProfile,
-  aqi: number,
+  aqi: number | null,
   dominant: string
 ): {
   title: string;
@@ -376,7 +419,8 @@ function getExerciseAdvice(
   difficulty: 'Easy' | 'Moderate' | 'Challenging';
   alternatives: string[];
 } {
-  const isHigh = aqi > 150;
+  const isHigh = aqi !== null && aqi > 150;
+  const isUnknown = aqi === null;
 
   if (profile.exercisePreference === 'none') {
     return {
@@ -391,12 +435,14 @@ function getExerciseAdvice(
     };
   }
 
-  if (isHigh) {
+  if (isHigh || isUnknown) {
     return {
-      title: 'Indoor Workout Adaptation',
+      title: isHigh ? 'Indoor Workout Adaptation' : 'Precautionary Indoor Exercise',
       action:
         'Shift workout entirely indoors. Perform bodyweight training, yoga, or indoor cycling in an air-filtered environment.',
-      reason: `Outdoor running during high pollution (${aqi} AQI, ${dominant}) forces deep pulmonary penetration of toxic soot due to 8x higher ventilation rate.`,
+      reason: isHigh
+        ? `Outdoor running during high pollution (${aqi} AQI, ${dominant}) forces deep pulmonary penetration of toxic soot due to 8x higher ventilation rate.`
+        : 'When outdoor air quality measurements are unavailable, indoor workouts avoid unintended respiratory exposure.',
       personalBenefit:
         'Delivers full cardiovascular benefit while bypassing severe airway inflammation and oxidative stress.',
       environmentalBenefit: 'Zero ambient emissions.',

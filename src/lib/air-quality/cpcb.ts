@@ -64,12 +64,25 @@ const CPCB_BREAKPOINTS: Record<DominantPollutant, Breakpoint[]> = {
 
 /**
  * Calculates a single pollutant's CPCB Sub-Index via linear interpolation.
+ * Returns null if concentration is null, undefined, NaN, Infinite, or negative.
+ * Preserves genuine 0 values (concentration 0 yields sub-index 0).
  */
-export function calculateCPCBSubIndex(pollutant: DominantPollutant, concentration: number): number {
-  if (concentration < 0 || isNaN(concentration)) return 0;
+export function calculateCPCBSubIndex(
+  pollutant: DominantPollutant,
+  concentration: number | null | undefined
+): number | null {
+  if (
+    concentration === null ||
+    concentration === undefined ||
+    isNaN(concentration) ||
+    !isFinite(concentration) ||
+    concentration < 0
+  ) {
+    return null;
+  }
 
   const ranges = CPCB_BREAKPOINTS[pollutant];
-  if (!ranges) return 0;
+  if (!ranges) return null;
 
   for (const range of ranges) {
     if (concentration >= range.cLow && concentration <= range.cHigh) {
@@ -95,8 +108,14 @@ export function calculateCPCBSubIndex(pollutant: DominantPollutant, concentratio
 
 /**
  * Returns the official CPCB category for a given AQI index.
+ * Returns 'Insufficient Data' if aqi is null, undefined, NaN, or invalid.
  */
-export function getCPCBCategory(aqi: number): AQICategoryCPCB {
+export function getCPCBCategory(
+  aqi: number | null | undefined
+): AQICategoryCPCB | 'Insufficient Data' {
+  if (aqi === null || aqi === undefined || isNaN(aqi) || !isFinite(aqi) || aqi < 0) {
+    return 'Insufficient Data';
+  }
   if (aqi <= 50) return 'Good';
   if (aqi <= 100) return 'Satisfactory';
   if (aqi <= 200) return 'Moderate';
@@ -108,7 +127,7 @@ export function getCPCBCategory(aqi: number): AQICategoryCPCB {
 /**
  * Health implication text according to CPCB documentation.
  */
-export function getCPCBHealthImplication(category: AQICategoryCPCB): string {
+export function getCPCBHealthImplication(category: AQICategoryCPCB | 'Insufficient Data'): string {
   switch (category) {
     case 'Good':
       return 'Minimal health impact. Air quality is considered satisfactory.';
@@ -122,6 +141,9 @@ export function getCPCBHealthImplication(category: AQICategoryCPCB): string {
       return 'May cause respiratory illness to the people on prolonged exposure. Significant effect on sensitive groups.';
     case 'Severe':
       return 'May cause respiratory effects even on healthy people and serious health impacts on sensitive groups.';
+    case 'Insufficient Data':
+    default:
+      return 'Insufficient pollutant data to calculate CPCB AQI. Health implications cannot be reliably determined.';
   }
 }
 
@@ -129,66 +151,90 @@ export function getCPCBHealthImplication(category: AQICategoryCPCB): string {
  * Cautious, practical everyday advice for CPCB categories.
  */
 export function getCPCBCautiousAdvisory(
-  category: AQICategoryCPCB,
-  dominant: DominantPollutant
+  category: AQICategoryCPCB | 'Insufficient Data',
+  dominant: DominantPollutant | null
 ): string {
+  const pollutantLabel = dominant || 'pollutant';
   switch (category) {
     case 'Good':
       return 'Ideal conditions for outdoor walks, exercise, and natural ventilation.';
     case 'Satisfactory':
       return 'Generally safe for outdoor activities. Highly sensitive individuals should observe how they feel.';
     case 'Moderate':
-      return `Elevated ${dominant} levels. Sensitive groups, elderly, and young children should moderate strenuous outdoor activities.`;
+      return `Elevated ${pollutantLabel} levels. Sensitive groups, elderly, and young children should moderate strenuous outdoor activities.`;
     case 'Poor':
-      return `High ${dominant} concentration. Consider moving intense workouts indoors and keeping windows closed during peak traffic hours.`;
+      return `High ${pollutantLabel} concentration. Consider moving intense workouts indoors and keeping windows closed during peak traffic hours.`;
     case 'Very Poor':
-      return `Critical ${dominant} levels. Avoid prolonged outdoor exertion. Use an effective N95/FFP2 mask when commuting outside. Keep air purifiers active indoors.`;
+      return `Critical ${pollutantLabel} levels. Avoid prolonged outdoor exertion. Use an effective N95/FFP2 mask when commuting outside. Keep air purifiers active indoors.`;
     case 'Severe':
       return `Severe pollution emergency. Remain indoors where possible, seal window gaps, run HEPA filtration, and avoid all unnecessary outdoor transit.`;
+    case 'Insufficient Data':
+    default:
+      return 'Insufficient pollutant data to calculate CPCB AQI. Please check individual pollutant measurements below or consult local environmental advisories.';
   }
+}
+
+export interface CPCBOverallResult {
+  aqi: number | null;
+  category: AQICategoryCPCB | 'Insufficient Data';
+  dominantPollutant: DominantPollutant | null;
+  subIndices: Partial<Record<DominantPollutant, number | null>>;
+  isSufficientData: boolean;
 }
 
 /**
  * Determines overall CPCB AQI and dominant pollutant from pollutant concentrations.
  * Requires at least 3 pollutants with at least one being PM2.5 or PM10.
+ * If data is insufficient, aqi is null and category is 'Insufficient Data'.
+ * Never converts unavailable data into 0 or Good.
  */
-export function calculateOverallCPCB(pollutants: Partial<Record<DominantPollutant, number>>): {
-  aqi: number;
-  category: AQICategoryCPCB;
-  dominantPollutant: DominantPollutant;
-  subIndices: Partial<Record<DominantPollutant, number>>;
-  isSufficientData: boolean;
-} {
-  const subIndices: Partial<Record<DominantPollutant, number>> = {};
+export function calculateOverallCPCB(
+  pollutants: Partial<Record<DominantPollutant, number | null | undefined>>
+): CPCBOverallResult {
+  const subIndices: Partial<Record<DominantPollutant, number | null>> = {};
   let maxIndex = 0;
-  let dominant: DominantPollutant = 'PM2.5';
+  let dominant: DominantPollutant | null = null;
   let hasParticulate = false;
   let count = 0;
 
   for (const [key, val] of Object.entries(pollutants)) {
     const code = key as DominantPollutant;
-    if (val !== undefined && val !== null && !isNaN(val)) {
+    if (val !== undefined && val !== null && !isNaN(val) && isFinite(val) && val >= 0) {
       const sub = calculateCPCBSubIndex(code, val);
       subIndices[code] = sub;
-      count++;
-      if (code === 'PM2.5' || code === 'PM10') {
-        hasParticulate = true;
+      if (sub !== null) {
+        count++;
+        if (code === 'PM2.5' || code === 'PM10') {
+          hasParticulate = true;
+        }
+        if (dominant === null || sub >= maxIndex) {
+          maxIndex = sub;
+          dominant = code;
+        }
       }
-      if (sub > maxIndex) {
-        maxIndex = sub;
-        dominant = code;
-      }
+    } else {
+      subIndices[code] = null;
     }
   }
 
   // CPCB NAQI guideline requirement: at least 3 pollutants, including PM10 or PM2.5
   const isSufficientData = count >= 3 && hasParticulate;
 
+  if (!isSufficientData) {
+    return {
+      aqi: null,
+      category: 'Insufficient Data',
+      dominantPollutant: count > 0 ? dominant : null,
+      subIndices,
+      isSufficientData: false,
+    };
+  }
+
   return {
     aqi: maxIndex,
     category: getCPCBCategory(maxIndex),
     dominantPollutant: dominant,
     subIndices,
-    isSufficientData,
+    isSufficientData: true,
   };
 }

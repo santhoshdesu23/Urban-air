@@ -5,7 +5,7 @@ import { PollutantMeasurement, DominantPollutant } from '@/types/air-quality';
 
 interface PollutantGridProps {
   pollutants: Record<DominantPollutant, PollutantMeasurement>;
-  dominantPollutant: DominantPollutant;
+  dominantPollutant: DominantPollutant | null;
 }
 
 const POLLUTANT_DESCRIPTIONS: Record<DominantPollutant, { sources: string; healthEffect: string }> =
@@ -62,9 +62,10 @@ export function PollutantGrid({ pollutants, dominantPollutant }: PollutantGridPr
           const item = pollutants[code];
           if (!item) return null;
 
-          const isDominant = code === dominantPollutant;
-          const ratio = Math.min(2.5, item.value / (item.safeLimit || 1));
-          const isOverLimit = item.value > item.safeLimit;
+          const isDominant = dominantPollutant !== null && code === dominantPollutant;
+          const isAvailable = item.isAvailable && item.value !== null;
+          const ratio = isAvailable ? Math.min(2.5, item.value! / (item.safeLimit || 1)) : 0;
+          const isOverLimit = isAvailable && item.value! > item.safeLimit;
           const meta = POLLUTANT_DESCRIPTIONS[code];
 
           return (
@@ -92,18 +93,24 @@ export function PollutantGrid({ pollutants, dominantPollutant }: PollutantGridPr
               {/* Value & Unit */}
               <div className="mt-4 flex items-baseline justify-between">
                 <div>
-                  <span className="text-3xl font-extrabold tracking-tight text-slate-900">
-                    {item.value}
-                  </span>
-                  <span className="ml-1 text-xs font-semibold text-slate-500">{item.unit}</span>
+                  {isAvailable ? (
+                    <>
+                      <span className="text-3xl font-extrabold tracking-tight text-slate-900">
+                        {item.value}
+                      </span>
+                      <span className="ml-1 text-xs font-semibold text-slate-500">{item.unit}</span>
+                    </>
+                  ) : (
+                    <span className="text-lg font-bold text-slate-400">Data unavailable</span>
+                  )}
                 </div>
 
-                {item.subIndex !== undefined && (
-                  <div className="text-right">
-                    <span className="text-xs font-medium text-slate-400">Sub-Index</span>
-                    <div className="text-sm font-bold text-slate-700">{item.subIndex}</div>
+                <div className="text-right">
+                  <span className="text-xs font-medium text-slate-400">Sub-Index</span>
+                  <div className="text-sm font-bold text-slate-700">
+                    {item.subIndex !== null && item.subIndex !== undefined ? item.subIndex : 'N/A'}
                   </div>
-                )}
+                </div>
               </div>
 
               {/* Ratio Bar against Safe Limit */}
@@ -114,20 +121,26 @@ export function PollutantGrid({ pollutants, dominantPollutant }: PollutantGridPr
                   </span>
                   <span
                     className={`font-semibold ${
-                      isOverLimit ? 'text-rose-600' : 'text-emerald-600'
+                      !isAvailable
+                        ? 'text-slate-400'
+                        : isOverLimit
+                          ? 'text-rose-600'
+                          : 'text-emerald-600'
                     }`}
                   >
-                    {isOverLimit
-                      ? `${(item.value / item.safeLimit).toFixed(1)}x Limit`
-                      : 'Within limit'}
+                    {!isAvailable
+                      ? 'Unavailable'
+                      : isOverLimit
+                        ? `${(item.value! / item.safeLimit).toFixed(1)}x Limit`
+                        : 'Within limit'}
                   </span>
                 </div>
                 <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                   <div
                     className={`h-full rounded-full transition-all duration-500 ${
-                      isOverLimit ? 'bg-rose-500' : 'bg-emerald-500'
+                      !isAvailable ? 'bg-slate-300' : isOverLimit ? 'bg-rose-500' : 'bg-emerald-500'
                     }`}
-                    style={{ width: `${Math.min(100, (ratio / 2) * 100)}%` }}
+                    style={{ width: isAvailable ? `${Math.min(100, (ratio / 2) * 100)}%` : '0%' }}
                   />
                 </div>
               </div>

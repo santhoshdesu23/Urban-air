@@ -7,28 +7,72 @@ import {
   PollutantMeasurement,
 } from '@/types/air-quality';
 import { AirQualityProvider } from './provider';
-import { calculateOverallCPCB, getCPCBCautiousAdvisory, getCPCBHealthImplication } from './cpcb';
+import {
+  calculateOverallCPCB,
+  getCPCBCautiousAdvisory,
+  getCPCBCategory,
+  getCPCBHealthImplication,
+} from './cpcb';
 import { getAQIColor, getEuropeanCategory, getUSEPACategory } from './standards';
 
-interface OpenMeteoHourlyResponse {
-  time: string[];
-  pm10: (number | null)[];
-  pm2_5: (number | null)[];
-  carbon_monoxide: (number | null)[]; // in ug/m3
-  nitrogen_dioxide: (number | null)[];
-  sulphur_dioxide: (number | null)[];
-  ozone: (number | null)[];
-  us_aqi: (number | null)[];
-  european_aqi: (number | null)[];
+export interface OpenMeteoHourlyResponse {
+  time?: (string | null)[];
+  pm10?: (number | null)[];
+  pm2_5?: (number | null)[];
+  carbon_monoxide?: (number | null)[]; // in ug/m3
+  nitrogen_dioxide?: (number | null)[];
+  sulphur_dioxide?: (number | null)[];
+  ozone?: (number | null)[];
+  us_aqi?: (number | null)[];
+  european_aqi?: (number | null)[];
 }
 
-interface OpenMeteoApiResponse {
+export interface OpenMeteoApiResponse {
   latitude: number;
   longitude: number;
   generationtime_ms: number;
   utc_offset_seconds: number;
   timezone: string;
   hourly: OpenMeteoHourlyResponse;
+}
+
+/**
+ * Validates and sanitizes numeric concentration and AQI values.
+ * Returns null if the value is null, undefined, empty string, NaN, non-finite, or negative.
+ * Preserves legitimate 0 values.
+ */
+export function sanitizeConcentration(val: unknown): number | null {
+  if (val === null || val === undefined) return null;
+  if (typeof val === 'string' && val.trim() === '') return null;
+  const num = Number(val);
+  if (isNaN(num) || !isFinite(num) || num < 0) return null;
+  return num;
+}
+
+/**
+ * Validates the raw Open-Meteo API response structure at runtime.
+ * Throws descriptive errors if response is malformed, missing hourly, or has empty times.
+ */
+export function validateOpenMeteoResponse(raw: unknown): asserts raw is OpenMeteoApiResponse {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Malformed air quality response: expected JSON object.');
+  }
+
+  const obj = raw as Record<string, unknown>;
+
+  if (!obj.hourly || typeof obj.hourly !== 'object') {
+    throw new Error('Malformed air quality response: missing "hourly" series object.');
+  }
+
+  const hourly = obj.hourly as Record<string, unknown>;
+
+  if (!Array.isArray(hourly.time)) {
+    throw new Error('Malformed air quality response: missing or invalid "time" array.');
+  }
+
+  if (hourly.time.length === 0) {
+    throw new Error('Air quality provider returned an empty time series.');
+  }
 }
 
 export class OpenMeteoAirQualityProvider implements AirQualityProvider {
@@ -110,7 +154,7 @@ export class OpenMeteoAirQualityProvider implements AirQualityProvider {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 7000);
 
-    let raw: OpenMeteoApiResponse;
+    let raw: unknown;
     try {
       const res = await fetch(url, { signal: controller.signal });
       clearTimeout(timeoutId);
@@ -122,12 +166,13 @@ export class OpenMeteoAirQualityProvider implements AirQualityProvider {
     } catch (err) {
       clearTimeout(timeoutId);
       console.error('Failed to fetch from Open-Meteo:', err);
-      // If error occurs and we have any previous stale cache, return it with warning
       if (cached) {
         return cached.data;
       }
       throw new Error('Unable to retrieve air quality data. Please check your network connection.');
     }
+
+    validateOpenMeteoResponse(raw);
 
     const normalized = this.normalizeResponse(raw, locationName, country);
     this.cache.set(cacheKey, {
@@ -138,21 +183,26 @@ export class OpenMeteoAirQualityProvider implements AirQualityProvider {
     return normalized;
   }
 
-  private normalizeResponse(
+  public normalizeResponse(
     raw: OpenMeteoApiResponse,
     locationName: string,
     country?: string
   ): AirQualityData {
+    validateOpenMeteoResponse(raw);
     const hourly = raw.hourly;
     const nowIso = new Date().toISOString();
-
-    // Find the closest hour index
-    let currentIndex = 0;
     const nowEpoch = Date.now();
+
+    const timeList = hourly.time || [];
+    let currentIndex = 0;
     let minDiff = Infinity;
 
-    for (let i = 0; i < hourly.time.length; i++) {
-      const t = new Date(hourly.time[i]).getTime();
+    // Find the closest valid hour index
+    for (let i = 0; i < timeList.length; i++) {
+      const timeStr = timeList[i];
+      if (!timeStr) continue;
+      const t = new Date(timeStr).getTime();
+      if (isNaN(t)) continue;
       const diff = Math.abs(t - nowEpoch);
       if (diff < minDiff) {
         minDiff = diff;
@@ -160,130 +210,127 @@ export class OpenMeteoAirQualityProvider implements AirQualityProvider {
       }
     }
 
-    // Convert CO from ug/m3 to mg/m3 (1 mg/m3 = 1000 ug/m3)
-    const rawCoUg = hourly.carbon_monoxide[currentIndex] ?? 500;
-    const coMg = Number((rawCoUg / 1000).toFixed(2));
+    // Convert CO from ug/m3 to mg/m3 (1 mg/m3 = 1000 ug/m3) safely without defaults
+    const rawCoUg = sanitizeConcentration(hourly.carbon_monoxide?.[currentIndex]);
+    const coMg = rawCoUg !== null ? Number((rawCoUg / 1000).toFixed(2)) : null;
 
-    const currentPollutants: Record<DominantPollutant, number> = {
-      'PM2.5': hourly.pm2_5[currentIndex] ?? 25,
-      PM10: hourly.pm10[currentIndex] ?? 45,
-      NO2: hourly.nitrogen_dioxide[currentIndex] ?? 20,
-      SO2: hourly.sulphur_dioxide[currentIndex] ?? 10,
+    // Extract genuine observed pollutant readings (never fabricated defaults)
+    const currentPollutants: Record<DominantPollutant, number | null> = {
+      'PM2.5': sanitizeConcentration(hourly.pm2_5?.[currentIndex]),
+      PM10: sanitizeConcentration(hourly.pm10?.[currentIndex]),
+      NO2: sanitizeConcentration(hourly.nitrogen_dioxide?.[currentIndex]),
+      SO2: sanitizeConcentration(hourly.sulphur_dioxide?.[currentIndex]),
       CO: coMg,
-      O3: hourly.ozone[currentIndex] ?? 30,
+      O3: sanitizeConcentration(hourly.ozone?.[currentIndex]),
     };
 
     // Calculate CPCB Overall AQI & Sub-indices
     const cpcbResult = calculateOverallCPCB(currentPollutants);
-    const usAqi = hourly.us_aqi[currentIndex] ?? Math.round(cpcbResult.aqi * 0.9);
-    const europeanAqi = hourly.european_aqi[currentIndex] ?? 2;
 
+    // US EPA AQI (preserves nulls; no fake CPCB conversion)
+    const rawUsAqi = sanitizeConcentration(hourly.us_aqi?.[currentIndex]);
+    const usAqi = rawUsAqi !== null ? Math.round(rawUsAqi) : null;
     const usCategory = getUSEPACategory(usAqi);
+
+    // European AQI (preserves nulls; no fake constant 2)
+    const rawEaqi = sanitizeConcentration(hourly.european_aqi?.[currentIndex]);
+    const europeanAqi = rawEaqi !== null ? Math.round(rawEaqi) : null;
     const europeanCategory = getEuropeanCategory(europeanAqi);
 
-    // Primary display standard: Default to CPCB (standard Indian NAQI scale)
+    // Primary display standard: CPCB
     const activeCategory = cpcbResult.category;
     const colorInfo = getAQIColor(activeCategory);
 
     // Construct detailed pollutant measurements
-    const pollutants: Record<DominantPollutant, PollutantMeasurement> = {
-      'PM2.5': {
-        code: 'PM2.5',
-        name: 'Fine Particulate Matter (PM2.5)',
-        value: Number(currentPollutants['PM2.5'].toFixed(1)),
-        unit: 'µg/m³',
-        subIndex: cpcbResult.subIndices['PM2.5'],
-        safeLimit: 60, // CPCB 24-hr standard
-        standardName: 'CPCB 24-hr standard (60 µg/m³)',
-      },
-      PM10: {
-        code: 'PM10',
-        name: 'Coarse Particulate Matter (PM10)',
-        value: Number(currentPollutants.PM10.toFixed(1)),
-        unit: 'µg/m³',
-        subIndex: cpcbResult.subIndices.PM10,
-        safeLimit: 100, // CPCB 24-hr standard
-        standardName: 'CPCB 24-hr standard (100 µg/m³)',
-      },
-      NO2: {
-        code: 'NO2',
-        name: 'Nitrogen Dioxide (NO2)',
-        value: Number(currentPollutants.NO2.toFixed(1)),
-        unit: 'µg/m³',
-        subIndex: cpcbResult.subIndices.NO2,
-        safeLimit: 80,
-        standardName: 'CPCB 24-hr standard (80 µg/m³)',
-      },
-      SO2: {
-        code: 'SO2',
-        name: 'Sulphur Dioxide (SO2)',
-        value: Number(currentPollutants.SO2.toFixed(1)),
-        unit: 'µg/m³',
-        subIndex: cpcbResult.subIndices.SO2,
-        safeLimit: 80,
-        standardName: 'CPCB 24-hr standard (80 µg/m³)',
-      },
-      CO: {
-        code: 'CO',
-        name: 'Carbon Monoxide (CO)',
-        value: Number(currentPollutants.CO.toFixed(2)),
-        unit: 'mg/m³',
-        subIndex: cpcbResult.subIndices.CO,
-        safeLimit: 2.0, // CPCB 8-hr standard
-        standardName: 'CPCB 8-hr standard (2.0 mg/m³)',
-      },
-      O3: {
-        code: 'O3',
-        name: 'Ozone (O3)',
-        value: Number(currentPollutants.O3.toFixed(1)),
-        unit: 'µg/m³',
-        subIndex: cpcbResult.subIndices.O3,
-        safeLimit: 100, // CPCB 8-hr standard
-        standardName: 'CPCB 8-hr standard (100 µg/m³)',
-      },
+    const safeLimits: Record<DominantPollutant, { limit: number; name: string }> = {
+      'PM2.5': { limit: 60, name: 'CPCB 24-hr standard (60 µg/m³)' },
+      PM10: { limit: 100, name: 'CPCB 24-hr standard (100 µg/m³)' },
+      NO2: { limit: 80, name: 'CPCB 24-hr standard (80 µg/m³)' },
+      SO2: { limit: 80, name: 'CPCB 24-hr standard (80 µg/m³)' },
+      CO: { limit: 2.0, name: 'CPCB 8-hr standard (2.0 mg/m³)' },
+      O3: { limit: 100, name: 'CPCB 8-hr standard (100 µg/m³)' },
     };
 
-    // Build next 48-hour forecast points
+    const pollutantNames: Record<DominantPollutant, string> = {
+      'PM2.5': 'Fine Particulate Matter (PM2.5)',
+      PM10: 'Coarse Particulate Matter (PM10)',
+      NO2: 'Nitrogen Dioxide (NO2)',
+      SO2: 'Sulphur Dioxide (SO2)',
+      CO: 'Carbon Monoxide (CO)',
+      O3: 'Ozone (O3)',
+    };
+
+    const pollutants = {} as Record<DominantPollutant, PollutantMeasurement>;
+    const pollutantCodes: DominantPollutant[] = ['PM2.5', 'PM10', 'NO2', 'SO2', 'CO', 'O3'];
+
+    for (const code of pollutantCodes) {
+      const val = currentPollutants[code];
+      const isAvailable = val !== null;
+      pollutants[code] = {
+        code,
+        name: pollutantNames[code],
+        value:
+          val !== null ? (code === 'CO' ? Number(val.toFixed(2)) : Number(val.toFixed(1))) : null,
+        unit: code === 'CO' ? 'mg/m³' : 'µg/m³',
+        subIndex: cpcbResult.subIndices[code] ?? null,
+        safeLimit: safeLimits[code].limit,
+        standardName: safeLimits[code].name,
+        isAvailable,
+      };
+    }
+
+    // Build hourly forecast points (preserve nulls, do NOT substitute 0)
     const hourlyForecast: HourlyForecastPoint[] = [];
-    const endIndex = Math.min(hourly.time.length, currentIndex + 48);
+    const endIndex = Math.min(timeList.length, currentIndex + 48);
 
     for (let i = currentIndex; i < endIndex; i++) {
-      const pointCo = Number(((hourly.carbon_monoxide[i] ?? 0) / 1000).toFixed(2));
-      const ptPollutants: Record<DominantPollutant, number> = {
-        'PM2.5': hourly.pm2_5[i] ?? 0,
-        PM10: hourly.pm10[i] ?? 0,
-        NO2: hourly.nitrogen_dioxide[i] ?? 0,
-        SO2: hourly.sulphur_dioxide[i] ?? 0,
-        CO: pointCo,
-        O3: hourly.ozone[i] ?? 0,
+      const timeVal = timeList[i];
+      if (!timeVal) continue;
+
+      const ptCoUg = sanitizeConcentration(hourly.carbon_monoxide?.[i]);
+      const ptCoMg = ptCoUg !== null ? Number((ptCoUg / 1000).toFixed(2)) : null;
+
+      const ptPollutants: Record<DominantPollutant, number | null> = {
+        'PM2.5': sanitizeConcentration(hourly.pm2_5?.[i]),
+        PM10: sanitizeConcentration(hourly.pm10?.[i]),
+        NO2: sanitizeConcentration(hourly.nitrogen_dioxide?.[i]),
+        SO2: sanitizeConcentration(hourly.sulphur_dioxide?.[i]),
+        CO: ptCoMg,
+        O3: sanitizeConcentration(hourly.ozone?.[i]),
       };
 
       const ptCpcb = calculateOverallCPCB(ptPollutants);
-      const ptDate = new Date(hourly.time[i]);
-      const hourStr = ptDate.toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      });
+      const ptDate = new Date(timeVal);
+      const hourStr = !isNaN(ptDate.getTime())
+        ? ptDate.toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          })
+        : `${i}:00`;
+
+      const ptUsAqi = sanitizeConcentration(hourly.us_aqi?.[i]);
+      const ptEuropeanAqi = sanitizeConcentration(hourly.european_aqi?.[i]);
 
       hourlyForecast.push({
-        time: hourly.time[i],
+        time: timeVal,
         hourFormatted: hourStr,
         cpcbAqi: ptCpcb.aqi,
-        usAqi: hourly.us_aqi[i] ?? ptCpcb.aqi,
-        europeanAqi: hourly.european_aqi[i] ?? 2,
-        pm25: Number((hourly.pm2_5[i] ?? 0).toFixed(1)),
-        pm10: Number((hourly.pm10[i] ?? 0).toFixed(1)),
-        no2: Number((hourly.nitrogen_dioxide[i] ?? 0).toFixed(1)),
-        so2: Number((hourly.sulphur_dioxide[i] ?? 0).toFixed(1)),
-        co: pointCo,
-        o3: Number((hourly.ozone[i] ?? 0).toFixed(1)),
+        usAqi: ptUsAqi !== null ? Math.round(ptUsAqi) : null,
+        europeanAqi: ptEuropeanAqi !== null ? Math.round(ptEuropeanAqi) : null,
+        pm25: ptPollutants['PM2.5'],
+        pm10: ptPollutants.PM10,
+        no2: ptPollutants.NO2,
+        so2: ptPollutants.SO2,
+        co: ptCoMg,
+        o3: ptPollutants.O3,
         dominantPollutant: ptCpcb.dominantPollutant,
-        isFavorableForOutdoor: ptCpcb.aqi <= 100,
+        isFavorableForOutdoor: ptCpcb.aqi !== null ? ptCpcb.aqi <= 100 : null,
+        isSufficientData: ptCpcb.isSufficientData,
       });
     }
 
-    // Build 5-day daily outlook
+    // Build 5-day daily outlook from valid hourly forecast points
     const dailyMap = new Map<string, HourlyForecastPoint[]>();
     for (const pt of hourlyForecast) {
       const dateKey = pt.time.split('T')[0];
@@ -298,46 +345,72 @@ export class OpenMeteoAirQualityProvider implements AirQualityProvider {
 
     for (const [dateStr, points] of Array.from(dailyMap.entries()).slice(0, 5)) {
       const d = new Date(dateStr);
-      const dayOfWeek = daysOfWeek[d.getDay()];
-      const aqis = points.map((p) => p.cpcbAqi);
-      const minAqi = Math.min(...aqis);
-      const maxAqi = Math.max(...aqis);
-      const avgAqi = Math.round(aqis.reduce((a, b) => a + b, 0) / aqis.length);
+      const dayOfWeek = !isNaN(d.getTime()) ? daysOfWeek[d.getDay()] : '---';
 
-      // Find highest risk window
-      let peakHour = points[0];
-      let bestHour = points[0];
-      for (const p of points) {
-        if (p.cpcbAqi > peakHour.cpcbAqi) peakHour = p;
-        if (p.cpcbAqi < bestHour.cpcbAqi) bestHour = p;
+      // Only calculate daily stats from valid, non-null CPCB AQI values
+      const validPoints = points.filter(
+        (p): p is HourlyForecastPoint & { cpcbAqi: number } => p.cpcbAqi !== null
+      );
+
+      if (validPoints.length >= 6) {
+        const aqis = validPoints.map((p) => p.cpcbAqi);
+        const minAqi = Math.min(...aqis);
+        const maxAqi = Math.max(...aqis);
+        const avgAqi = Math.round(aqis.reduce((a, b) => a + b, 0) / aqis.length);
+
+        let peakHour = validPoints[0];
+        let bestHour = validPoints[0];
+        for (const p of validPoints) {
+          if (p.cpcbAqi > peakHour.cpcbAqi) peakHour = p;
+          if (p.cpcbAqi < bestHour.cpcbAqi) bestHour = p;
+        }
+
+        dailyOutlook.push({
+          date: dateStr,
+          dayOfWeek,
+          minAqi,
+          maxAqi,
+          avgAqi,
+          category: getCPCBCategory(avgAqi),
+          dominantPollutant: peakHour.dominantPollutant,
+          highRiskPeriod: `${peakHour.hourFormatted} (AQI ~${peakHour.cpcbAqi})`,
+          bestActivityWindow: `${bestHour.hourFormatted} (AQI ~${bestHour.cpcbAqi})`,
+          isAvailable: true,
+        });
+      } else {
+        // Insufficient hourly points for a reliable daily forecast
+        dailyOutlook.push({
+          date: dateStr,
+          dayOfWeek,
+          minAqi: null,
+          maxAqi: null,
+          avgAqi: null,
+          category: 'Insufficient Data',
+          dominantPollutant: null,
+          highRiskPeriod: null,
+          bestActivityWindow: null,
+          isAvailable: false,
+        });
       }
-
-      dailyOutlook.push({
-        date: dateStr,
-        dayOfWeek,
-        minAqi,
-        maxAqi,
-        avgAqi,
-        category: calculateOverallCPCB({ 'PM2.5': avgAqi }).category,
-        dominantPollutant: peakHour.dominantPollutant,
-        highRiskPeriod: `${peakHour.hourFormatted} (AQI ~${peakHour.cpcbAqi})`,
-        bestActivityWindow: `${bestHour.hourFormatted} (AQI ~${bestHour.cpcbAqi})`,
-      });
     }
 
-    // Identify 24-hr Best Outdoor Window & Highest Risk Period
+    // Identify 24-hr Best Outdoor Window & Highest Risk Period strictly from valid points
     const next24 = hourlyForecast.slice(0, 24);
+    const validNext24 = next24.filter(
+      (p): p is HourlyForecastPoint & { cpcbAqi: number } => p.cpcbAqi !== null
+    );
+
     let bestWindow = null;
     let worstWindow = null;
 
-    if (next24.length > 0) {
-      const sortedByAqi = [...next24].sort((a, b) => a.cpcbAqi - b.cpcbAqi);
+    if (validNext24.length >= 4) {
+      const sortedByAqi = [...validNext24].sort((a, b) => a.cpcbAqi - b.cpcbAqi);
       const best = sortedByAqi[0];
       const worst = sortedByAqi[sortedByAqi.length - 1];
 
       bestWindow = {
         start: best.hourFormatted,
-        end: `${(parseInt(best.hourFormatted.slice(0, 2)) + 2) % 24}:00`,
+        end: `${(parseInt(best.hourFormatted.slice(0, 2), 10) + 2) % 24}:00`,
         aqi: best.cpcbAqi,
         recommendation:
           best.cpcbAqi <= 100
@@ -345,27 +418,45 @@ export class OpenMeteoAirQualityProvider implements AirQualityProvider {
             : 'Lowest expected pollution window today, but keep outdoor exertion light.',
       };
 
+      const worstPollutant = worst.dominantPollutant || 'Particulates';
       worstWindow = {
         start: worst.hourFormatted,
-        end: `${(parseInt(worst.hourFormatted.slice(0, 2)) + 3) % 24}:00`,
+        end: `${(parseInt(worst.hourFormatted.slice(0, 2), 10) + 3) % 24}:00`,
         aqi: worst.cpcbAqi,
-        pollutant: worst.dominantPollutant,
-        warning: `Highest pollution spike anticipated (${worst.dominantPollutant} elevated). Stay indoors and avoid busy arterial roads.`,
+        pollutant: worst.dominantPollutant || 'PM2.5',
+        warning: `Highest pollution spike anticipated (${worstPollutant} elevated). Stay indoors and avoid busy arterial roads.`,
       };
     }
 
     // Grounded Smart Summary
-    const summaryText = `Air quality in ${locationName} is currently ${activeCategory.toUpperCase()} (AQI ${cpcbResult.aqi}, CPCB standard). The dominant pollutant is ${cpcbResult.dominantPollutant} at ${pollutants[cpcbResult.dominantPollutant].value} ${pollutants[cpcbResult.dominantPollutant].unit}. ${getCPCBCautiousAdvisory(activeCategory, cpcbResult.dominantPollutant)}`;
+    let summaryText: string;
+    if (cpcbResult.isSufficientData && cpcbResult.aqi !== null && cpcbResult.dominantPollutant) {
+      const dom = cpcbResult.dominantPollutant;
+      const domMeasurement = pollutants[dom];
+      const valStr =
+        domMeasurement.value !== null
+          ? `${domMeasurement.value} ${domMeasurement.unit}`
+          : 'elevated';
+      summaryText = `Air quality in ${locationName} is currently ${activeCategory.toUpperCase()} (AQI ${cpcbResult.aqi}, CPCB standard). The dominant pollutant is ${dom} at ${valStr}. ${getCPCBCautiousAdvisory(activeCategory, dom)}`;
+    } else {
+      summaryText = `Air quality index calculation is currently unavailable for ${locationName} due to insufficient pollutant data from the monitoring provider (requires at least 3 pollutants including PM2.5 or PM10). Individual pollutant readings are shown below where available.`;
+    }
+
+    const dataStatus = !cpcbResult.isSufficientData
+      ? 'insufficient_data'
+      : cpcbResult.aqi === null
+        ? 'unavailable'
+        : 'available';
 
     return {
       location: {
         name: locationName,
-        country: country || (raw.timezone.includes('Kolkata') ? 'India' : 'International'),
+        country: country || (raw.timezone?.includes('Kolkata') ? 'India' : 'International'),
         latitude: raw.latitude,
         longitude: raw.longitude,
         timezone: raw.timezone,
       },
-      timestamp: hourly.time[currentIndex] || nowIso,
+      timestamp: timeList[currentIndex] || nowIso,
       retrievedAt: nowIso,
       isModelEstimate: true,
       provider: {
@@ -384,11 +475,25 @@ export class OpenMeteoAirQualityProvider implements AirQualityProvider {
         dominantPollutant: cpcbResult.dominantPollutant,
         healthImplication: getCPCBHealthImplication(activeCategory),
         cautiousAdvisory: getCPCBCautiousAdvisory(activeCategory, cpcbResult.dominantPollutant),
+        isSufficientData: cpcbResult.isSufficientData,
+        dataStatus,
         pollutants,
         standardBreakdown: {
-          cpcb: { aqi: cpcbResult.aqi, category: activeCategory },
-          usEpa: { aqi: usAqi, category: usCategory },
-          european: { aqi: europeanAqi, category: europeanCategory },
+          cpcb: {
+            aqi: cpcbResult.aqi,
+            category: activeCategory,
+            isSufficientData: cpcbResult.isSufficientData,
+          },
+          usEpa: {
+            aqi: usAqi,
+            category: usCategory,
+            isAvailable: usAqi !== null,
+          },
+          european: {
+            aqi: europeanAqi,
+            category: europeanCategory,
+            isAvailable: europeanAqi !== null,
+          },
         },
       },
       forecast: {

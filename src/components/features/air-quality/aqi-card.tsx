@@ -1,9 +1,9 @@
 'use client';
 
 import React from 'react';
-import { ShieldAlert, Info, Clock, Radio, Flame, AlertTriangle } from 'lucide-react';
+import { ShieldAlert, Info, Clock, Radio, Flame, AlertTriangle, HelpCircle } from 'lucide-react';
 import { AirQualityData, AQIStandard } from '@/types/air-quality';
-import { STANDARDS_INFO } from '@/lib/air-quality/standards';
+import { getAQIColor, STANDARDS_INFO } from '@/lib/air-quality/standards';
 
 interface AqiCardProps {
   data: AirQualityData;
@@ -15,21 +15,32 @@ export function AqiCard({ data, activeStandard, onStandardChange }: AqiCardProps
   const current = data.current;
   const standardMeta = STANDARDS_INFO[activeStandard];
 
-  // Pick index and category based on active standard
-  let displayAqi = current.aqi;
-  let displayCategory = current.category;
+  // Pick index and category based on active standard safely
+  let displayAqi: number | null = current.aqi;
+  let displayCategory: string = current.category;
+  let isAvailable = true;
 
   if (activeStandard === 'US_EPA') {
     displayAqi = current.standardBreakdown.usEpa.aqi;
     displayCategory = current.standardBreakdown.usEpa.category;
+    isAvailable = current.standardBreakdown.usEpa.isAvailable;
   } else if (activeStandard === 'EUROPEAN') {
     displayAqi = current.standardBreakdown.european.aqi;
     displayCategory = current.standardBreakdown.european.category;
+    isAvailable = current.standardBreakdown.european.isAvailable;
+  } else {
+    displayAqi = current.standardBreakdown.cpcb.aqi;
+    displayCategory = current.standardBreakdown.cpcb.category;
+    isAvailable = current.standardBreakdown.cpcb.isSufficientData && displayAqi !== null;
   }
+
+  const colorInfo = getAQIColor(displayCategory);
 
   // Last updated format
   const updatedDate = new Date(data.timestamp);
-  const updatedTimeStr = updatedDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const updatedTimeStr = !isNaN(updatedDate.getTime())
+    ? updatedDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : 'Recent';
 
   return (
     <article
@@ -39,7 +50,7 @@ export function AqiCard({ data, activeStandard, onStandardChange }: AqiCardProps
       {/* Decorative subtle backdrop gradient based on AQI category */}
       <div
         className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full opacity-10 blur-3xl"
-        style={{ backgroundColor: current.colorHex }}
+        style={{ backgroundColor: colorInfo.hex }}
         aria-hidden="true"
       />
 
@@ -82,10 +93,14 @@ export function AqiCard({ data, activeStandard, onStandardChange }: AqiCardProps
             <span
               id="aqi-heading"
               className="text-6xl font-black tracking-tight sm:text-7xl font-sans"
-              style={{ color: current.colorHex }}
-              aria-label={`Air Quality Index: ${displayAqi}`}
+              style={{ color: colorInfo.hex }}
+              aria-label={
+                isAvailable && displayAqi !== null
+                  ? `Air Quality Index: ${displayAqi}`
+                  : 'Air Quality Index unavailable'
+              }
             >
-              {displayAqi}
+              {isAvailable && displayAqi !== null ? displayAqi : 'N/A'}
             </span>
             <div className="flex flex-col">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -97,26 +112,39 @@ export function AqiCard({ data, activeStandard, onStandardChange }: AqiCardProps
             </div>
           </div>
 
-          {/* Category Banner with Color Indicator (Never color alone!) */}
-          <div className="mt-3 flex items-center gap-3">
+          {/* Category Banner with Color & Accessible Text Label */}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
             <span
               className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-bold border shadow-xs"
               style={{
-                backgroundColor: `${current.colorHex}15`,
-                color: current.colorHex,
-                borderColor: `${current.colorHex}40`,
+                backgroundColor: `${colorInfo.hex}15`,
+                color: colorInfo.hex,
+                borderColor: `${colorInfo.hex}40`,
               }}
             >
-              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              {isAvailable ? (
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <HelpCircle className="h-4 w-4" aria-hidden="true" />
+              )}
               Category: {displayCategory}
             </span>
 
             {/* Dominant Pollutant Chip */}
             <span className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-800 border border-slate-200">
               <Flame className="h-3.5 w-3.5 text-orange-600" />
-              Dominant: {current.dominantPollutant}
+              Dominant: {current.dominantPollutant ? current.dominantPollutant : 'Data unavailable'}
             </span>
           </div>
+
+          {/* Data Availability Warning if insufficient */}
+          {!isAvailable && (
+            <div className="mt-2 text-xs font-medium text-amber-800 bg-amber-50 rounded-lg p-2 border border-amber-200">
+              {activeStandard === 'CPCB'
+                ? 'Insufficient pollutant data to calculate CPCB AQI'
+                : 'Data unavailable for selected standard'}
+            </div>
+          )}
 
           {/* Standard Indicator */}
           <div className="mt-3 text-[11px] text-slate-500">
@@ -152,8 +180,10 @@ export function AqiCard({ data, activeStandard, onStandardChange }: AqiCardProps
                   : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
               }`}
             >
-              CPCB (India): {current.standardBreakdown.cpcb.aqi} (
-              {current.standardBreakdown.cpcb.category})
+              CPCB (India):{' '}
+              {current.standardBreakdown.cpcb.aqi !== null
+                ? `${current.standardBreakdown.cpcb.aqi} (${current.standardBreakdown.cpcb.category})`
+                : 'Insufficient data'}
             </button>
             <button
               type="button"
@@ -164,8 +194,10 @@ export function AqiCard({ data, activeStandard, onStandardChange }: AqiCardProps
                   : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
               }`}
             >
-              US EPA: {current.standardBreakdown.usEpa.aqi} (
-              {current.standardBreakdown.usEpa.category})
+              US EPA:{' '}
+              {current.standardBreakdown.usEpa.aqi !== null
+                ? `${current.standardBreakdown.usEpa.aqi} (${current.standardBreakdown.usEpa.category})`
+                : 'Data unavailable'}
             </button>
             <button
               type="button"
@@ -176,8 +208,10 @@ export function AqiCard({ data, activeStandard, onStandardChange }: AqiCardProps
                   : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
               }`}
             >
-              EAQI: {current.standardBreakdown.european.aqi} (
-              {current.standardBreakdown.european.category})
+              EAQI:{' '}
+              {current.standardBreakdown.european.aqi !== null
+                ? `${current.standardBreakdown.european.aqi} (${current.standardBreakdown.european.category})`
+                : 'Data unavailable'}
             </button>
           </div>
         </div>

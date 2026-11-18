@@ -56,7 +56,10 @@ export function RoutineTimeline({
                 Live Dynamic Routine
               </span>
               <span className="text-xs text-slate-500">
-                Grounded in AQI: {plan.aqiAtGeneration} ({plan.aqiCategoryAtGeneration})
+                Grounded in AQI:{' '}
+                {plan.aqiAtGeneration !== null
+                  ? `${plan.aqiAtGeneration} (${plan.aqiCategoryAtGeneration})`
+                  : 'Data unavailable'}
               </span>
             </div>
             <h2 className="mt-1 text-lg font-bold text-slate-900">

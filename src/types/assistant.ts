@@ -23,8 +23,8 @@ export interface AssistantStructuredResponse {
 export interface AssistantChatRequest {
   message: string;
   locationName: string;
-  currentAqi: number;
-  dominantPollutant: string;
+  currentAqi?: number | null;
+  dominantPollutant?: string | null;
   activeStandard: string;
   lifestyle?: string;
   transport?: string;

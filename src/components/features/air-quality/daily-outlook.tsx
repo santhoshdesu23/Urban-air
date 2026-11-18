@@ -31,6 +31,7 @@ export function DailyOutlook({ daily }: DailyOutlookProps) {
 
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {daily.map((day) => {
+          const isAvailable = day.isAvailable && day.avgAqi !== null;
           const colorInfo = getAQIColor(day.category);
 
           return (
@@ -46,7 +47,9 @@ export function DailyOutlook({ daily }: DailyOutlookProps) {
 
                 <div className="mt-3 flex items-baseline justify-between">
                   <div>
-                    <span className="text-2xl font-black text-slate-900">{day.avgAqi}</span>
+                    <span className="text-2xl font-black text-slate-900">
+                      {isAvailable ? day.avgAqi : 'N/A'}
+                    </span>
                     <span className="text-[11px] text-slate-500 ml-1">Avg AQI</span>
                   </div>
                   <span
@@ -64,7 +67,9 @@ export function DailyOutlook({ daily }: DailyOutlookProps) {
                 <div className="mt-2 text-[11px] text-slate-500">
                   Range:{' '}
                   <strong className="text-slate-800">
-                    {day.minAqi} - {day.maxAqi}
+                    {isAvailable && day.minAqi !== null && day.maxAqi !== null
+                      ? `${day.minAqi} - ${day.maxAqi}`
+                      : 'Data unavailable'}
                   </strong>
                 </div>
 
@@ -74,7 +79,7 @@ export function DailyOutlook({ daily }: DailyOutlookProps) {
                     className="h-full rounded-full transition-all"
                     style={{
                       backgroundColor: colorInfo.hex,
-                      width: `${Math.min(100, (day.avgAqi / 350) * 100)}%`,
+                      width: isAvailable ? `${Math.min(100, (day.avgAqi! / 350) * 100)}%` : '0%',
                     }}
                   />
                 </div>
@@ -83,11 +88,15 @@ export function DailyOutlook({ daily }: DailyOutlookProps) {
               <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-2 text-[11px]">
                 <div className="flex items-start gap-1 text-slate-600">
                   <span className="font-semibold text-slate-700 min-w-[34px]">Best:</span>
-                  <span className="truncate">{day.bestActivityWindow}</span>
+                  <span className="truncate">
+                    {day.bestActivityWindow ? day.bestActivityWindow : 'Forecast unavailable'}
+                  </span>
                 </div>
                 <div className="flex items-start gap-1 text-slate-600">
                   <span className="font-semibold text-slate-700 min-w-[34px]">Peak:</span>
-                  <span className="truncate">{day.highRiskPeriod}</span>
+                  <span className="truncate">
+                    {day.highRiskPeriod ? day.highRiskPeriod : 'Forecast unavailable'}
+                  </span>
                 </div>
               </div>
             </div>

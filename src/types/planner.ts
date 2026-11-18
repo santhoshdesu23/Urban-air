@@ -58,7 +58,7 @@ export interface DailyPlan {
   id: string;
   generatedAt: string;
   locationName: string;
-  aqiAtGeneration: number;
+  aqiAtGeneration: number | null;
   aqiCategoryAtGeneration: string;
   items: DailyRoutineItem[];
   overallSummary: string;

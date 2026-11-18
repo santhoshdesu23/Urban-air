@@ -29,60 +29,74 @@ const mockData: AirQualityData = {
     dominantPollutant: 'PM2.5',
     healthImplication: 'Breathing discomfort to most people on prolonged outdoor exposure.',
     cautiousAdvisory: 'High PM2.5 concentration. Consider moving intense workouts indoors.',
+    isSufficientData: true,
+    dataStatus: 'available',
     pollutants: {
       'PM2.5': {
         code: 'PM2.5',
         name: 'Fine Particulate Matter (PM2.5)',
         value: 115,
         unit: 'µg/m³',
+        subIndex: 285,
         safeLimit: 60,
         standardName: 'CPCB',
+        isAvailable: true,
       },
       PM10: {
         code: 'PM10',
         name: 'Coarse Particulate Matter (PM10)',
         value: 240,
         unit: 'µg/m³',
+        subIndex: 193,
         safeLimit: 100,
         standardName: 'CPCB',
+        isAvailable: true,
       },
       NO2: {
         code: 'NO2',
         name: 'Nitrogen Dioxide (NO2)',
         value: 45,
         unit: 'µg/m³',
+        subIndex: 56,
         safeLimit: 80,
         standardName: 'CPCB',
+        isAvailable: true,
       },
       SO2: {
         code: 'SO2',
         name: 'Sulphur Dioxide (SO2)',
         value: 12,
         unit: 'µg/m³',
+        subIndex: 15,
         safeLimit: 80,
         standardName: 'CPCB',
+        isAvailable: true,
       },
       CO: {
         code: 'CO',
         name: 'Carbon Monoxide (CO)',
         value: 1.4,
         unit: 'mg/m³',
+        subIndex: 70,
         safeLimit: 2.0,
         standardName: 'CPCB',
+        isAvailable: true,
       },
       O3: {
         code: 'O3',
         name: 'Ozone (O3)',
         value: 50,
         unit: 'µg/m³',
+        subIndex: 50,
         safeLimit: 100,
         standardName: 'CPCB',
+        isAvailable: true,
       },
     },
     standardBreakdown: {
-      cpcb: { aqi: 285, category: 'Poor' },
-      usEpa: { aqi: 220, category: 'Very Unhealthy' },
-      european: { aqi: 4, category: 'Poor' },
+      cpcb: { aqi: 285, category: 'Poor', isSufficientData: true },
+      usEpa: { aqi: 220, category: 'Very Unhealthy', isAvailable: true },
+      european: { aqi: 4, category: 'Poor', isAvailable: true },
     },
   },
   forecast: {
@@ -122,5 +136,46 @@ describe('Component Rendering & Accessibility', () => {
     expect(screen.getByText('CO')).toBeDefined();
     expect(screen.getByText('O3')).toBeDefined();
     expect(screen.getByText('Dominant')).toBeDefined();
+  });
+
+  it('renders "N/A" and "Insufficient pollutant data" in AQI card when data is insufficient', () => {
+    const insufficientData: AirQualityData = {
+      ...mockData,
+      current: {
+        ...mockData.current,
+        aqi: null,
+        category: 'Insufficient Data',
+        isSufficientData: false,
+        dataStatus: 'insufficient_data',
+        dominantPollutant: null,
+        standardBreakdown: {
+          cpcb: { aqi: null, category: 'Insufficient Data', isSufficientData: false },
+          usEpa: { aqi: null, category: 'Unavailable', isAvailable: false },
+          european: { aqi: null, category: 'Unavailable', isAvailable: false },
+        },
+      },
+    };
+
+    render(<AqiCard data={insufficientData} activeStandard="CPCB" onStandardChange={vi.fn()} />);
+
+    expect(screen.getByText('N/A')).toBeDefined();
+    expect(screen.getByText(/Insufficient pollutant data to calculate CPCB AQI/i)).toBeDefined();
+    expect(screen.getByText(/Dominant: Data unavailable/i)).toBeDefined();
+  });
+
+  it('renders "Data unavailable" in PollutantGrid when pollutant values are null', () => {
+    const nullPollutants = {
+      ...mockData.current.pollutants,
+      'PM2.5': {
+        ...mockData.current.pollutants['PM2.5'],
+        value: null,
+        subIndex: null,
+        isAvailable: false,
+      },
+    };
+
+    render(<PollutantGrid pollutants={nullPollutants} dominantPollutant={null} />);
+
+    expect(screen.getByText('Data unavailable')).toBeDefined();
   });
 });

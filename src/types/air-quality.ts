@@ -19,40 +19,43 @@ export type DominantPollutant = 'PM2.5' | 'PM10' | 'NO2' | 'SO2' | 'CO' | 'O3';
 export interface PollutantMeasurement {
   code: DominantPollutant;
   name: string;
-  value: number; // in ug/m3 or mg/m3 for CO
+  value: number | null; // in ug/m3 or mg/m3 for CO (null if unavailable)
   unit: string;
-  subIndex?: number; // CPCB Sub-Index or standard sub-index
-  category?: string;
+  subIndex: number | null; // CPCB Sub-Index or standard sub-index (null if unavailable)
+  category?: string | null;
   safeLimit: number; // reference safe standard (e.g. 24-hr CPCB or WHO guideline)
   standardName: string;
+  isAvailable: boolean;
 }
 
 export interface HourlyForecastPoint {
   time: string; // ISO 8601 string
   hourFormatted: string; // "14:00"
-  cpcbAqi: number;
-  usAqi: number;
-  europeanAqi: number;
-  pm25: number;
-  pm10: number;
-  no2: number;
-  so2: number;
-  co: number;
-  o3: number;
-  dominantPollutant: DominantPollutant;
-  isFavorableForOutdoor: boolean;
+  cpcbAqi: number | null;
+  usAqi: number | null;
+  europeanAqi: number | null;
+  pm25: number | null;
+  pm10: number | null;
+  no2: number | null;
+  so2: number | null;
+  co: number | null;
+  o3: number | null;
+  dominantPollutant: DominantPollutant | null;
+  isFavorableForOutdoor: boolean | null;
+  isSufficientData: boolean;
 }
 
 export interface DailyOutlookPoint {
   date: string; // YYYY-MM-DD
   dayOfWeek: string; // "Mon", "Tue"
-  minAqi: number;
-  maxAqi: number;
-  avgAqi: number;
-  category: string;
-  dominantPollutant: DominantPollutant;
-  highRiskPeriod: string; // e.g. "Morning 06:00 - 09:00"
-  bestActivityWindow: string; // e.g. "Afternoon 13:00 - 16:00"
+  minAqi: number | null;
+  maxAqi: number | null;
+  avgAqi: number | null;
+  category: string; // CPCB category or "Insufficient Data" / "Unavailable"
+  dominantPollutant: DominantPollutant | null;
+  highRiskPeriod: string | null; // e.g. "Morning 06:00 - 09:00" or null
+  bestActivityWindow: string | null; // e.g. "Afternoon 13:00 - 16:00" or null
+  isAvailable: boolean;
 }
 
 export interface AirQualityData {
@@ -75,18 +78,32 @@ export interface AirQualityData {
   };
   activeStandard: AQIStandard;
   current: {
-    aqi: number;
+    aqi: number | null;
     category: string;
     colorHex: string;
     badgeVariant: 'good' | 'satisfactory' | 'moderate' | 'poor' | 'veryPoor' | 'severe';
-    dominantPollutant: DominantPollutant;
+    dominantPollutant: DominantPollutant | null;
     healthImplication: string;
     cautiousAdvisory: string;
+    isSufficientData: boolean;
+    dataStatus: 'available' | 'insufficient_data' | 'unavailable';
     pollutants: Record<DominantPollutant, PollutantMeasurement>;
     standardBreakdown: {
-      cpcb: { aqi: number; category: AQICategoryCPCB };
-      usEpa: { aqi: number; category: AQICategoryUSEPA };
-      european: { aqi: number; category: AQICategoryEuropean };
+      cpcb: {
+        aqi: number | null;
+        category: AQICategoryCPCB | 'Insufficient Data';
+        isSufficientData: boolean;
+      };
+      usEpa: {
+        aqi: number | null;
+        category: AQICategoryUSEPA | 'Unavailable';
+        isAvailable: boolean;
+      };
+      european: {
+        aqi: number | null;
+        category: AQICategoryEuropean | 'Unavailable';
+        isAvailable: boolean;
+      };
     };
   };
   forecast: {
