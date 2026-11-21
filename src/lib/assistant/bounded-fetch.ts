@@ -25,10 +25,10 @@ export function getMaxAIResponseBytes(): number {
   const envVal = process.env.MAX_AI_RESPONSE_BYTES;
   if (envVal) {
     const trimmed = envVal.trim();
-    const parsed = parseInt(trimmed, 10);
+    const parsed = Number.parseInt(trimmed, 10);
     if (
-      !isNaN(parsed) &&
-      isFinite(parsed) &&
+      !Number.isNaN(parsed) &&
+      Number.isFinite(parsed) &&
       parsed > 0 &&
       parsed <= ABSOLUTE_MAX_AI_RESPONSE_BYTES &&
       String(parsed) === trimmed
@@ -132,7 +132,7 @@ export function createBoundedFetch(
   ): Promise<Response> {
     const rawMax = options.maxBytes ?? getMaxAIResponseBytes();
     const maxBytes =
-      typeof rawMax === 'number' && !isNaN(rawMax) && isFinite(rawMax) && rawMax > 0
+      typeof rawMax === 'number' && !Number.isNaN(rawMax) && Number.isFinite(rawMax) && rawMax > 0
         ? Math.min(rawMax, ABSOLUTE_MAX_AI_RESPONSE_BYTES)
         : DEFAULT_MAX_AI_RESPONSE_BYTES;
 
@@ -142,8 +142,8 @@ export function createBoundedFetch(
     // 2. Early Content-Length check (handles both 2xx and error responses)
     const contentLengthHeader = response.headers.get('content-length');
     if (contentLengthHeader) {
-      const contentLength = parseInt(contentLengthHeader.trim(), 10);
-      if (!isNaN(contentLength) && contentLength > maxBytes) {
+      const contentLength = Number.parseInt(contentLengthHeader.trim(), 10);
+      if (!Number.isNaN(contentLength) && contentLength > maxBytes) {
         if (response.body) {
           try {
             await response.body.cancel(
