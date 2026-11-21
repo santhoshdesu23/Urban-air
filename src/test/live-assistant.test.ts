@@ -4,15 +4,18 @@ import { NextRequest } from 'next/server';
 
 describe('Live Assistant API & Multi-Provider Integration Verification', () => {
   it('generates a live structured AI response using Gemini when keys are present', async () => {
-    // If Gemini keys exist in local environment
-    const hasGemini = Boolean(
-      process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
-      process.env.GOOGLE_GENERATIVE_AI_API_KEY_1 ||
-      process.env.GOOGLE_GENERATIVE_AI_API_KEY_2
-    );
+    // Opt-in live test: requires RUN_LIVE_AI_TESTS=true and active API keys
+    const isLiveOptIn = process.env.RUN_LIVE_AI_TESTS === 'true';
+    const hasGemini =
+      isLiveOptIn &&
+      Boolean(
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY_1 ||
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY_2
+      );
 
     if (!hasGemini) {
-      console.log('Skipping live call: No Gemini key present');
+      console.log('Skipping live call: Opt-in only (set RUN_LIVE_AI_TESTS=true to enable)');
       return;
     }
 
@@ -47,11 +50,14 @@ describe('Live Assistant API & Multi-Provider Integration Verification', () => {
   }, 25000);
 
   it('cascades from OpenAI to Google Gemini fallback when OpenAI keys fail', async () => {
-    const hasGemini = Boolean(
-      process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
-      process.env.GOOGLE_GENERATIVE_AI_API_KEY_1 ||
-      process.env.GOOGLE_GENERATIVE_AI_API_KEY_2
-    );
+    const isLiveOptIn = process.env.RUN_LIVE_AI_TESTS === 'true';
+    const hasGemini =
+      isLiveOptIn &&
+      Boolean(
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY_1 ||
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY_2
+      );
 
     if (!hasGemini) {
       return;

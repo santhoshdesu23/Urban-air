@@ -56,6 +56,8 @@ export function AssistantView() {
       const payload = {
         message: textToSend.trim(),
         locationName: currentLocation.name,
+        lat: currentLocation.latitude,
+        lon: currentLocation.longitude,
         currentAqi: airQuality?.current.aqi ?? null,
         dominantPollutant: airQuality?.current.dominantPollutant ?? null,
         activeStandard,
@@ -126,10 +128,14 @@ export function AssistantView() {
             {currentLocation.name}
           </span>
           <span className="rounded-md bg-white px-2 py-0.5 font-bold text-slate-800 border border-slate-200">
-            AQI: {airQuality?.current.aqi ?? '...'} ({airQuality?.current.category ?? '...'})
+            AQI:{' '}
+            {airQuality?.current.aqi !== null && airQuality?.current.aqi !== undefined
+              ? airQuality.current.aqi
+              : 'Unavailable'}{' '}
+            ({airQuality?.current.category ?? 'Unavailable'})
           </span>
           <span className="rounded-md bg-white px-2 py-0.5 font-bold text-slate-800 border border-slate-200">
-            Dominant: {airQuality?.current.dominantPollutant ?? 'PM2.5'}
+            Dominant: {airQuality?.current.dominantPollutant || 'Unavailable'}
           </span>
         </div>
 

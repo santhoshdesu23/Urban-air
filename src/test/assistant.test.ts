@@ -77,4 +77,46 @@ describe('Deterministic Environmental Intelligence Engine', () => {
     expect(res.summary).toContain('2.5 micrometers');
     expect(res.sources).toContain('World Health Organization (WHO) Air Quality Guidelines');
   });
+
+  describe('Prompt 8.1 Dominant Pollutant Data Integrity', () => {
+    it('11. missing dominant pollutant displays and communicates Unavailable rather than inventing PM2.5', () => {
+      const res = generateDeterministicResponse({
+        ...baseReq,
+        dominantPollutant: null,
+      });
+
+      // Context and summary must not falsely claim PM2.5 is dominant when null
+      expect(res.aqiContext).not.toContain('PM2.5 dominant');
+      expect(res.aqiContext).toContain('dominant pollutant unavailable');
+      expect(res.summary).toContain('dominant: Unavailable');
+    });
+
+    it('12. a valid PM2.5 result accurately displays PM2.5', () => {
+      const res = generateDeterministicResponse({
+        ...baseReq,
+        dominantPollutant: 'PM2.5',
+      });
+
+      expect(res.aqiContext).toContain('PM2.5 dominant');
+      expect(res.summary).toContain('dominant: PM2.5');
+    });
+
+    it('13. non-PM2.5 pollutant (e.g. PM10 or NO2) is faithfully reported and not silently replaced with PM2.5', () => {
+      const resPM10 = generateDeterministicResponse({
+        ...baseReq,
+        dominantPollutant: 'PM10',
+      });
+      expect(resPM10.aqiContext).toContain('PM10 dominant');
+      expect(resPM10.aqiContext).not.toContain('PM2.5 dominant');
+      expect(resPM10.summary).toContain('dominant: PM10');
+
+      const resNO2 = generateDeterministicResponse({
+        ...baseReq,
+        dominantPollutant: 'NO2',
+      });
+      expect(resNO2.aqiContext).toContain('NO2 dominant');
+      expect(resNO2.aqiContext).not.toContain('PM2.5 dominant');
+      expect(resNO2.summary).toContain('dominant: NO2');
+    });
+  });
 });

@@ -13,7 +13,10 @@ export function generateDeterministicResponse(
     req.currentAqi !== undefined && req.currentAqi !== null && !isNaN(req.currentAqi)
       ? req.currentAqi
       : null;
-  const dominant = req.dominantPollutant || 'particulates';
+  const dominant = req.dominantPollutant || 'Unavailable';
+  const dominantText = req.dominantPollutant
+    ? `${req.dominantPollutant} dominant`
+    : 'dominant pollutant unavailable';
   const location = req.locationName || 'your area';
   const standard = req.activeStandard || 'CPCB';
   const isHigh = aqi !== null && aqi > 150;
@@ -23,7 +26,7 @@ export function generateDeterministicResponse(
   const aqiString = aqi !== null ? `AQI: ${aqi}` : 'AQI: Data unavailable';
   const aqiContextText =
     aqi !== null
-      ? `Current AQI in ${location} is ${aqi} (${standard} standard, ${dominant} dominant).`
+      ? `Current AQI in ${location} is ${aqi} (${standard} standard, ${dominantText}).`
       : `Current AQI calculation in ${location} is unavailable due to insufficient telemetry data.`;
 
   // Question 1: Running / outdoor exercise
@@ -37,7 +40,7 @@ export function generateDeterministicResponse(
     if (isSevere) {
       return {
         summary: `Outdoor running is strictly NOT recommended in ${location} right now due to Severe pollution (${aqiString}, dominant: ${dominant}).`,
-        aqiContext: `${aqiContextText} High concentrations of fine particulate matter (${dominant}) penetrate deep into pulmonary alveoli.`,
+        aqiContext: `${aqiContextText} ${req.dominantPollutant ? `High concentrations of fine particulate matter (${req.dominantPollutant}) penetrate deep into pulmonary alveoli.` : 'Elevated ambient pollutant concentrations penetrate deep into respiratory pathways.'}`,
         recommendedActions: [
           'Shift your physical exercise completely indoors into a closed, air-filtered room.',
           'Engage in indoor bodyweight training, yoga, or indoor cycling.',
@@ -241,7 +244,7 @@ export function generateDeterministicResponse(
   ) {
     return {
       summary: `During severe pollution in ${location} (${aqiString}), create a clean-air sanctuary room at home and strictly limit outdoor exposure for vulnerable members.`,
-      aqiContext: `${aqiContextText} Particulate matter (${dominant}) requires strict indoor isolation during severe periods.`,
+      aqiContext: `${aqiContextText} ${req.dominantPollutant ? `Particulate matter (${req.dominantPollutant}) requires strict indoor isolation during severe periods.` : 'Severe ambient pollution requires strict indoor isolation during severe periods.'}`,
       recommendedActions: [
         'Designate a primary bedroom as the household clean-air sanctuary; keep doors and windows sealed.',
         'Run a True HEPA air purifier continuously on medium/high speed in the sanctuary room.',

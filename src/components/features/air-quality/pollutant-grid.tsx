@@ -113,6 +113,36 @@ export function PollutantGrid({ pollutants, dominantPollutant }: PollutantGridPr
                 </div>
               </div>
 
+              {/* Rolling Average & Data Sufficiency Info */}
+              {isAvailable && item.averagedValue !== null && (
+                <div className="mt-1 space-y-0.5 text-[11px] text-slate-500">
+                  <div className="flex items-center justify-between">
+                    <span>
+                      <strong className="text-slate-700">
+                        {item.averagingPeriodHours}h Model Avg:
+                      </strong>{' '}
+                      {item.averagedValue} {item.unit}
+                    </span>
+                    <span className="text-[10px] text-slate-400">
+                      {item.validHoursCount}/{item.averagingPeriodHours}h valid
+                    </span>
+                  </div>
+                  {item.nativeModelSampleCount !== undefined && (
+                    <div className="text-[10px] text-slate-400">
+                      Span: {item.coverageDurationHours || item.averagingPeriodHours}h ·{' '}
+                      {item.nativeModelSampleCount} native model steps (
+                      {item.interpolatedSampleCount ?? item.validHoursCount} interpolated points)
+                    </div>
+                  )}
+                </div>
+              )}
+              {isAvailable && !item.isSufficientCoverage && (
+                <div className="mt-1 text-[10px] text-amber-700 font-medium">
+                  Sub-index unavailable: needs ≥{item.requiredMinHours}h valid data (
+                  {item.validHoursCount}h observed)
+                </div>
+              )}
+
               {/* Ratio Bar against Safe Limit */}
               <div className="mt-3">
                 <div className="flex items-center justify-between text-[11px] text-slate-500">

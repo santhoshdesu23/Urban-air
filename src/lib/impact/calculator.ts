@@ -115,15 +115,37 @@ export function calculateAvoidedEmissions(
 
 /**
  * Explains personal exposure impact in cautious, non-medical terms.
+ * Explicitly handles null/undefined/missing AQI and hours without fabricating fallback readings.
  */
 export function getPersonalExposureExplanation(
-  hoursAvoided: number,
-  averageAqi: number
+  hoursAvoided: number | null | undefined,
+  averageAqi: number | null | undefined
 ): {
   headline: string;
   explanation: string;
   cautiousCaveat: string;
+  isAvailable: boolean;
 } {
+  if (
+    averageAqi === null ||
+    averageAqi === undefined ||
+    isNaN(averageAqi) ||
+    averageAqi <= 0 ||
+    hoursAvoided === null ||
+    hoursAvoided === undefined ||
+    isNaN(hoursAvoided) ||
+    hoursAvoided <= 0
+  ) {
+    return {
+      headline: 'Personal exposure shield calculation unavailable',
+      explanation:
+        'Air-quality observations or routine completion data are currently unavailable. Personal exposure mitigation calculations require verified atmospheric measurements.',
+      cautiousCaveat:
+        'Personal exposure estimates require verified ambient air quality measurements and completed routine schedules.',
+      isAvailable: false,
+    };
+  }
+
   const roundedHours = Number(hoursAvoided.toFixed(1));
 
   if (averageAqi > 250) {
@@ -132,6 +154,7 @@ export function getPersonalExposureExplanation(
       explanation: `By rescheduling outdoor cardio and transit during peak smog hours, you successfully reduced your estimated duration in high-concentration particulate air by approximately ${roundedHours} hours today.`,
       cautiousCaveat:
         'This calculation reflects duration of exposure mitigation; it does not constitute clinical medical diagnosis or personal health evaluation.',
+      isAvailable: true,
     };
   }
 
@@ -140,5 +163,6 @@ export function getPersonalExposureExplanation(
     explanation: `By syncing workouts and travel with cleaner midday forecast windows, you maintained physical activities while reducing peak soot intake.`,
     cautiousCaveat:
       'Individual respiratory responses vary based on existing sensitivity, ambient humidity, and mask fit.',
+    isAvailable: true,
   };
 }

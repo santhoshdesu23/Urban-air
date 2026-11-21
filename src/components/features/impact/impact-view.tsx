@@ -18,9 +18,11 @@ export function ImpactView() {
   });
 
   const calculationResult = calculateAvoidedEmissions(calcInput);
-  const exposureHours = dailyPlan?.exposureHoursAvoided || 2.5;
-  const currentAqi = airQuality?.current.aqi || 150;
+  const exposureHours = dailyPlan?.exposureHoursAvoided ?? null;
+  const currentAqi = airQuality?.current.aqi ?? null;
   const exposureMeta = getPersonalExposureExplanation(exposureHours, currentAqi);
+  const isExposureAvailable =
+    exposureMeta.isAvailable && exposureHours !== null && currentAqi !== null;
 
   // Mock weekly history grounded in routine completion
   const weeklyData = [
@@ -60,8 +62,12 @@ export function ImpactView() {
             <ShieldCheck className="h-5 w-5 text-teal-600" />
           </div>
           <div className="mt-4 flex items-baseline gap-2">
-            <span className="text-4xl font-black text-slate-900">{exposureHours}</span>
-            <span className="text-sm font-semibold text-slate-500">hours today</span>
+            <span className="text-4xl font-black text-slate-900">
+              {isExposureAvailable && exposureHours !== null ? exposureHours : 'N/A'}
+            </span>
+            <span className="text-sm font-semibold text-slate-500">
+              {isExposureAvailable ? 'hours today' : 'Data unavailable'}
+            </span>
           </div>
           <p className="mt-2 text-xs text-slate-600 leading-snug">{exposureMeta.explanation}</p>
         </div>

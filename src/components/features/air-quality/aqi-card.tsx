@@ -23,15 +23,15 @@ export function AqiCard({ data, activeStandard, onStandardChange }: AqiCardProps
   if (activeStandard === 'US_EPA') {
     displayAqi = current.standardBreakdown.usEpa.aqi;
     displayCategory = current.standardBreakdown.usEpa.category;
-    isAvailable = current.standardBreakdown.usEpa.isAvailable;
+    isAvailable = Boolean(current.standardBreakdown.usEpa.isAvailable);
   } else if (activeStandard === 'EUROPEAN') {
     displayAqi = current.standardBreakdown.european.aqi;
     displayCategory = current.standardBreakdown.european.category;
-    isAvailable = current.standardBreakdown.european.isAvailable;
+    isAvailable = Boolean(current.standardBreakdown.european.isAvailable);
   } else {
     displayAqi = current.standardBreakdown.cpcb.aqi;
     displayCategory = current.standardBreakdown.cpcb.category;
-    isAvailable = current.standardBreakdown.cpcb.isSufficientData && displayAqi !== null;
+    isAvailable = Boolean(current.standardBreakdown.cpcb.isSufficientData && displayAqi !== null);
   }
 
   const colorInfo = getAQIColor(displayCategory);
@@ -69,18 +69,35 @@ export function AqiCard({ data, activeStandard, onStandardChange }: AqiCardProps
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Measured vs Model estimate badge */}
+          {/* Measured vs Model estimate badge with exact domain provenance */}
           <span
             className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 border border-slate-200"
-            title={data.provider.modelInfo}
+            title={data.modelMeta?.provenanceNote || current.sourceLabel || data.provider.modelInfo}
           >
             <Info className="h-3 w-3 text-slate-500" />
-            {data.isModelEstimate ? 'Model-Based Dispersion (CAMS)' : 'Official Monitoring Station'}
+            {data.modelMeta?.domain === 'cams_global'
+              ? 'Global CAMS model estimate · ~45 km grid · 3-hour native resolution · Hourly interpolated forecast'
+              : data.modelMeta?.domain === 'cams_europe'
+                ? 'European CAMS model estimate · ~11 km grid · 1-hour native resolution'
+                : current.sourceLabel ||
+                  (data.isModelEstimate
+                    ? 'Model-Based Dispersion (CAMS)'
+                    : 'Official Monitoring Station')}
           </span>
+
+          {data.isStale && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 border border-amber-200">
+              <AlertTriangle className="h-3 w-3 text-amber-600" />
+              Stale Data
+            </span>
+          )}
 
           <span className="flex items-center gap-1 text-[11px] text-slate-400">
             <Clock className="h-3 w-3" />
-            Observed: {updatedTimeStr}
+            Valid: {updatedTimeStr}
+            {data.modelAgeMinutes !== undefined && data.modelAgeMinutes > 0 && (
+              <span className="text-slate-400">({data.modelAgeMinutes}m ago)</span>
+            )}
           </span>
         </div>
       </div>
@@ -141,7 +158,7 @@ export function AqiCard({ data, activeStandard, onStandardChange }: AqiCardProps
           {!isAvailable && (
             <div className="mt-2 text-xs font-medium text-amber-800 bg-amber-50 rounded-lg p-2 border border-amber-200">
               {activeStandard === 'CPCB'
-                ? 'Insufficient pollutant data to calculate CPCB AQI'
+                ? 'Insufficient pollutant data to calculate CPCB AQI (requires at least 3 valid pollutants including PM2.5 or PM10 with adequate hourly coverage).'
                 : 'Data unavailable for selected standard'}
             </div>
           )}
@@ -150,6 +167,9 @@ export function AqiCard({ data, activeStandard, onStandardChange }: AqiCardProps
           <div className="mt-3 text-[11px] text-slate-500">
             Standard Displayed:{' '}
             <strong className="text-slate-800 font-semibold">{standardMeta.fullName}</strong>
+            {activeStandard === 'CPCB' && current.averagingSummary && (
+              <p className="mt-1 text-[10px] text-slate-400">{current.averagingSummary}</p>
+            )}
           </div>
         </div>
 

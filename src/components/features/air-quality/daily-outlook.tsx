@@ -71,6 +71,14 @@ export function DailyOutlook({ daily }: DailyOutlookProps) {
                       ? `${day.minAqi} - ${day.maxAqi}`
                       : 'Data unavailable'}
                   </strong>
+                  {isAvailable && day.validHoursCount !== undefined && (
+                    <span className="block text-[10px] text-slate-400">
+                      Based on {day.validHoursCount} forecast hours
+                      {day.nativeModelSampleCount !== undefined && (
+                        <span> ({day.nativeModelSampleCount} native model steps)</span>
+                      )}
+                    </span>
+                  )}
                 </div>
 
                 {/* Range Bar */}

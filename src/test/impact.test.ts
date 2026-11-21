@@ -75,5 +75,41 @@ describe('Avoided Emissions & Impact Engine', () => {
 
     const moderateExplanation = getPersonalExposureExplanation(1.0, 80);
     expect(moderateExplanation.cautiousCaveat).toContain('Individual respiratory responses vary');
+    expect(moderateExplanation.isAvailable).toBe(true);
+  });
+
+  describe('Prompt 8.1 Data Integrity: Zero Fabricated AQI Defaults', () => {
+    it('7. missing AQI (null) does not become 150', () => {
+      const result = getPersonalExposureExplanation(2.5, null);
+      expect(result.isAvailable).toBe(false);
+      expect(result.headline).toContain('unavailable');
+      expect(result.explanation).not.toContain('150');
+      expect(result.explanation).toContain('unavailable');
+    });
+
+    it('8. missing AQI (undefined) does not become zero or fabricate low-exposure claims', () => {
+      const result = getPersonalExposureExplanation(2.5, undefined);
+      expect(result.isAvailable).toBe(false);
+      expect(result.headline).toContain('unavailable');
+      expect(result.headline).not.toContain('0 hours of optimized exposure timing');
+    });
+
+    it('9. missing hoursAvoided (null/0) returns unavailable state rather than synthetic numbers', () => {
+      const nullHours = getPersonalExposureExplanation(null, 200);
+      expect(nullHours.isAvailable).toBe(false);
+
+      const zeroHours = getPersonalExposureExplanation(0, 200);
+      expect(zeroHours.isAvailable).toBe(false);
+    });
+
+    it('10. valid AQI produces the expected verified impact calculation and explanation', () => {
+      const severeResult = getPersonalExposureExplanation(3.0, 280);
+      expect(severeResult.isAvailable).toBe(true);
+      expect(severeResult.headline).toContain('3 hours shielded from severe ambient pollution');
+
+      const moderateResult = getPersonalExposureExplanation(1.5, 90);
+      expect(moderateResult.isAvailable).toBe(true);
+      expect(moderateResult.headline).toContain('1.5 hours of optimized exposure timing');
+    });
   });
 });

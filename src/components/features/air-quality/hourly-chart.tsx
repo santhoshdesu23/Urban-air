@@ -26,7 +26,7 @@ interface HourlyChartProps {
     start: string;
     end: string;
     aqi: number;
-    pollutant: string;
+    pollutant?: string | null;
     warning: string;
   } | null;
 }
@@ -34,13 +34,32 @@ interface HourlyChartProps {
 export function HourlyChart({ hourly, bestWindow, highestRisk }: HourlyChartProps) {
   const [forecastHorizon, setForecastHorizon] = useState<24 | 48>(24);
 
-  const displayData = (hourly || []).slice(0, forecastHorizon).map((pt) => ({
+  const firstPtEpoch =
+    hourly && hourly.length > 0 && typeof hourly[0].timeEpochMs === 'number'
+      ? hourly[0].timeEpochMs
+      : null;
+
+  const horizonMs = forecastHorizon * 3600000;
+
+  // Filter based on actual elapsed time horizon, fallback to count if timestamps unavailable
+  const filteredPoints =
+    firstPtEpoch !== null
+      ? (hourly || []).filter((pt) =>
+          typeof pt.timeEpochMs === 'number'
+            ? pt.timeEpochMs >= firstPtEpoch && pt.timeEpochMs <= firstPtEpoch + horizonMs
+            : true
+        )
+      : (hourly || []).slice(0, forecastHorizon);
+
+  const displayData = filteredPoints.map((pt) => ({
     time: pt.hourFormatted,
     cpcbAqi: pt.cpcbAqi,
     pm25: pt.pm25,
     pm10: pt.pm10,
     dominant: pt.dominantPollutant,
     isOutdoorOk: pt.isFavorableForOutdoor,
+    isNativeModelStep: pt.isNativeModelStep,
+    isInterpolated: pt.isInterpolated,
   }));
 
   const validAqis = displayData
@@ -102,6 +121,7 @@ export function HourlyChart({ hourly, bestWindow, highestRisk }: HourlyChartProp
             </div>
             <div className="flex justify-between gap-4 text-[11px] pt-1 border-t border-slate-100 text-slate-400">
               <span>Dominant: {data.dominant || 'N/A'}</span>
+              <span>{data.isNativeModelStep ? 'Native 3h Step' : 'Interpolated Hour'}</span>
             </div>
           </div>
         </div>

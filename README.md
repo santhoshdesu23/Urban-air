@@ -184,28 +184,60 @@ urban-air/
 Create a `.env.local` file in your project root based on `.env.example`:
 
 ```bash
-# BreatheWise Environment Variables Configuration
+# ==============================================================================
+# 1. REQUIRED FOR PRODUCTION DEPLOYMENT (Vercel Serverless)
+# ==============================================================================
 
-# ------------------------------------------------------------------------------
-# AI Provider Configuration (Optional)
-# If omitted or unconfigured, BreatheWise automatically runs its built-in
-# deterministic environmental intelligence engine with an honest disclosure notice.
-# ------------------------------------------------------------------------------
-AI_GATEWAY_API_KEY=
-OPENAI_API_KEY=
-GOOGLE_GENERATIVE_AI_API_KEY=
-AI_MODEL=gpt-4o-mini
-
-# ------------------------------------------------------------------------------
-# Rate Limiting via Upstash Redis (Optional for multi-region serverless)
-# In-memory sliding window rate limiter runs by default on stateless functions.
-# ------------------------------------------------------------------------------
+# --- Distributed Rate Limiting via Upstash Redis ---
+# In production (NODE_ENV=production or VERCEL=1), rate limiting enforces a
+# fail-closed security posture (HTTP 503) if these credentials are not set.
+# Client IPs are pseudonymized using HMAC-SHA256 before querying Redis.
+# (In local offline development without Vercel deployment, an in-memory fallback is permitted).
 UPSTASH_REDIS_REST_URL=
 UPSTASH_REDIS_REST_TOKEN=
+RATE_LIMIT_HASH_SECRET=
 
-# ------------------------------------------------------------------------------
-# Application Public URL
-# ------------------------------------------------------------------------------
+# --- Direct AI Provider Key (Required when AI Gateway is not configured) ---
+# To enable live LLM advisory without Vercel AI Gateway, configure at least one
+# direct provider key (Google Gemini or OpenAI). Secondary numbered keys (_1, _2)
+# are supported for automatic multi-key quota waterfall.
+# (If all AI keys are absent, BreatheWise falls back cleanly to its built-in
+# deterministic environmental intelligence engine).
+GOOGLE_GENERATIVE_AI_API_KEY=
+# OPENAI_API_KEY=
+
+# ==============================================================================
+# 2. OPTIONAL CONFIGURATION & UNIFIED AI GATEWAY
+# ==============================================================================
+
+# Preferred AI Provider: "gateway", "google", or "openai" (optional; auto-detected if omitted)
+# Precedence Contract:
+# - AI_PROVIDER=gateway: Vercel AI Gateway -> Google Gemini -> OpenAI
+# - AI_PROVIDER=google:  Google Gemini -> Vercel AI Gateway -> OpenAI
+# - AI_PROVIDER=openai:  OpenAI -> Vercel AI Gateway -> Google Gemini
+# - Unset (default):     If AI_GATEWAY_API_KEY is present: Gateway -> Google -> OpenAI;
+#                        Otherwise: Google -> OpenAI (direct-provider fallback)
+AI_PROVIDER=
+
+# Vercel AI Gateway (Optional Unified Proxy)
+# Connects to OpenAI-compatible Vercel AI Gateway (https://ai-gateway.vercel.sh/v1).
+# Keys use the "vck_" prefix format. When configured, Gateway is prioritized first.
+AI_GATEWAY_API_KEY=
+AI_GATEWAY_MODEL=openai/gpt-4o-mini
+
+# Model Overrides (optional)
+GOOGLE_MODEL=gemini-3.1-flash-lite
+OPENAI_MODEL=gpt-4o-mini
+AI_MODEL=
+
+# Maximum AI Response Size in Bytes (optional)
+# Limits remote LLM response body size to prevent CWE-400 resource exhaustion.
+# Default: 1048576 (1 MiB). Absolute hard maximum: 10485760 (10 MiB).
+MAX_AI_RESPONSE_BYTES=
+
+# ==============================================================================
+# 3. APPLICATION PUBLIC URL
+# ==============================================================================
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
@@ -308,10 +340,16 @@ BreatheWise is designed to deploy seamlessly on Vercel as a single unified proje
 2. Log into your [Vercel Dashboard](https://vercel.com).
 3. Click **"Add New..."** → **"Project"** and import your repository.
 4. Framework Preset will automatically detect **Next.js**.
-5. (Optional) In the **Environment Variables** section, add your AI key:
-   - `OPENAI_API_KEY` or `GOOGLE_GENERATIVE_AI_API_KEY`
-   - `AI_MODEL` (e.g. `gpt-4o-mini` or `gemini-1.5-flash`)
-     _(If you omit these, BreatheWise will run smoothly using its built-in deterministic engine)._
+5. In the **Environment Variables** section, configure the required and optional variables:
+   - **Required for Production**:
+     - `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN`: Upstash Redis distributed rate limiting (fails closed if missing).
+     - `RATE_LIMIT_HASH_SECRET`: Cryptographic salt for HMAC-SHA256 client pseudonymization (min 16 chars).
+     - Direct AI Provider key: `GOOGLE_GENERATIVE_AI_API_KEY` or `OPENAI_API_KEY` (required for live AI advisory when AI Gateway is not used).
+   - **Optional**:
+     - `AI_GATEWAY_API_KEY` (Vercel AI Gateway unified proxy with `vck_` prefix).
+     - `AI_PROVIDER` (`gateway`, `google`, or `openai`).
+     - `MAX_AI_RESPONSE_BYTES` (response-body size cap; default 1 MiB, hard maximum 10 MiB).
+       _(Note: If all AI keys are omitted, BreatheWise will run smoothly using its built-in deterministic environmental intelligence engine)._
 6. Click **"Deploy"**.
 7. Vercel will run `npm run build`, generate serverless Route Handlers, optimize static assets, and issue your production HTTPS domain.
 
@@ -321,4 +359,4 @@ BreatheWise is designed to deploy seamlessly on Vercel as a single unified proje
 
 - **Atmospheric Model Resolution**: CAMS dispersion data has a grid resolution of ~0.4° (~40 km). Local micro-climates (e.g. standing directly next to an idling truck or street corner) may experience higher particle spikes than modeled regional background air.
 - **Official CPCB Station Live Scraping**: Official CPCB ground monitoring station readings require authenticated API access and are currently distinguished from CAMS models to respect anti-scraping and access policies. Future releases will integrate official central pollution board OAuth access tokens when made publicly available.
-- **Stateless Serverless Rate Limiting**: In-memory rate limiting functions per serverless container. For high-traffic enterprise production scaling across multiple edge regions, configure `UPSTASH_REDIS_REST_URL` as documented in `.env.example`.
+- **Distributed Edge Rate Limiting**: Production rate limiting requires Upstash Redis with a fail-closed posture. In the unlikely event of an Upstash outage, serverless functions intentionally fail closed with HTTP 503 rather than allowing unmetered upstream LLM/atmospheric proxy exhaustion.
