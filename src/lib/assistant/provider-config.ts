@@ -36,7 +36,7 @@ export function sanitizeErrorMessage(message: string): string {
   }
 
   return message
-    .replaceAll(/Bearer\s+[a-zA-Z0-9_.-]{8,}/gi, 'Bearer ***')
+    .replaceAll(/Bearer\s+[a-z0-9_.-]{8,}/gi, 'Bearer ***')
     .replaceAll(/(vck_[a-zA-Z0-9_-]{8,})/g, 'vck_***')
     .replaceAll(/(vcl_[a-zA-Z0-9_-]{8,})/g, 'vcl_***')
     .replaceAll(/(sk-[a-zA-Z0-9_-]{8,})/g, 'sk-***')

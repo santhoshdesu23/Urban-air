@@ -121,15 +121,15 @@ export const plannerProfileSchema = z
     ),
     wakeUpTime: z
       .string()
-      .regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid wakeUpTime format (HH:MM)')
+      .regex(/^([0-1]?\d|2[0-3]):[0-5]\d$/, 'Invalid wakeUpTime format (HH:MM)')
       .default('06:30'),
     workHoursStart: z
       .string()
-      .regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid workHoursStart format (HH:MM)')
+      .regex(/^([0-1]?\d|2[0-3]):[0-5]\d$/, 'Invalid workHoursStart format (HH:MM)')
       .default('09:00'),
     workHoursEnd: z
       .string()
-      .regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid workHoursEnd format (HH:MM)')
+      .regex(/^([0-1]?\d|2[0-3]):[0-5]\d$/, 'Invalid workHoursEnd format (HH:MM)')
       .default('17:30'),
     typicalCommuteMinutes: z
       .number({ error: () => 'Commute minutes must be a number' })

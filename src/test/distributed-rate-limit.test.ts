@@ -319,7 +319,7 @@ describe('11 & 12. HMAC-SHA256 Pseudonymization', () => {
     expect(identifier).not.toContain('198.51.100');
     expect(identifier).not.toContain('77');
     expect(identifier.startsWith('id_')).toBe(true);
-    expect(identifier.length).toBe(67); // 'id_' (3) + 64 hex chars
+    expect(identifier).toHaveLength(67); // 'id_' (3) + 64 hex chars
   });
 });
 

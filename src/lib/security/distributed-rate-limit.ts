@@ -388,7 +388,7 @@ function checkLocalMemoryRateLimit(
   if (isAllowed) {
     entry.timestamps.push(now);
   }
-  const latestTimestamp = entry.timestamps[entry.timestamps.length - 1] ?? now;
+  const latestTimestamp = entry.timestamps.at(-1) ?? now;
   entry.expiresAt = latestTimestamp + config.windowMs;
 
   const remaining = Math.max(0, config.limit - entry.timestamps.length);

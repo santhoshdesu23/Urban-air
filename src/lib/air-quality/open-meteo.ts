@@ -603,6 +603,16 @@ function buildDailyOutlookSeries(
     .map(([dateStr, points]) => aggregateDailyEntry(dateStr, points, formatters.weekdayFormatter));
 }
 
+function formatBestWindowRecommendation(bestAqi: number): string {
+  if (bestAqi <= 50) {
+    return `Lowest modeled pollution period today (Est. AQI ~${bestAqi}, Good). Favorable for outdoor activities and natural ventilation.`;
+  }
+  if (bestAqi <= 100) {
+    return `Lowest modeled pollution period today (Est. AQI ~${bestAqi}, Satisfactory). Generally suitable for outdoor routines.`;
+  }
+  return `Lowest modeled period in available forecast (Est. AQI ~${bestAqi}), though pollution remains elevated. Keep outdoor exertion light.`;
+}
+
 function deriveForecastWindows(
   hourlyForecast: HourlyForecastPoint[],
   startForecastEpoch: number,
@@ -644,16 +654,6 @@ function deriveForecastWindows(
 
   const bestEndMs = best.timeEpochMs + bestIntervalMs * 2;
   const worstEndMs = worst.timeEpochMs + worstIntervalMs * 2;
-
-  function formatBestWindowRecommendation(bestAqi: number): string {
-    if (bestAqi <= 50) {
-      return `Lowest modeled pollution period today (Est. AQI ~${bestAqi}, Good). Favorable for outdoor activities and natural ventilation.`;
-    }
-    if (bestAqi <= 100) {
-      return `Lowest modeled pollution period today (Est. AQI ~${bestAqi}, Satisfactory). Generally suitable for outdoor routines.`;
-    }
-    return `Lowest modeled period in available forecast (Est. AQI ~${bestAqi}), though pollution remains elevated. Keep outdoor exertion light.`;
-  }
 
   const isLowPollution = best.cpcbAqi <= 100;
   const bestRecommendation = formatBestWindowRecommendation(best.cpcbAqi);
