@@ -22,17 +22,3 @@ export interface TransportImpactCalculationResult {
   sourceCitation: string;
   assumptions: string[];
 }
-
-export interface ImpactTrackerState {
-  totalKmSwapped: number;
-  totalKgCO2eAvoided: number;
-  totalExposureHoursAvoided: number;
-  indoorActionsCount: number;
-  completedRoutineCount: number;
-  activeStreakDays: number;
-  weeklyHistory: {
-    day: string;
-    co2eAvoidedKg: number;
-    exposureAvoidedHours: number;
-  }[];
-}

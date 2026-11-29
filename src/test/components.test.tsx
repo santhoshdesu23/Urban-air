@@ -366,7 +366,6 @@ describe('Component Rendering & Accessibility', () => {
     render(
       <RoutineTimeline
         plan={unavailablePlan}
-        profile={DEFAULT_PLANNER_PROFILE}
         onToggleComplete={vi.fn()}
         onToggleSkip={vi.fn()}
         onOpenProfile={vi.fn()}
@@ -449,12 +448,12 @@ describe('Component Rendering & Accessibility', () => {
     expect(screen.getByText(/Copernicus CAMS modeled air-quality estimates/i)).toBeDefined();
 
     // Verify checkbox toggle, commute minutes update, and Save behavior
-    const childrenCheckbox = screen.getByLabelText<HTMLInputElement>(/Young children/i);
+    const childrenCheckbox = screen.getByLabelText<HTMLInputElement>(/Children at Home/i);
     const initialChecked = childrenCheckbox.checked;
     fireEvent.click(childrenCheckbox);
     expect(childrenCheckbox.checked).toBe(!initialChecked);
 
-    const commuteInput = screen.getByLabelText<HTMLInputElement>(/Daily Commute Duration/i);
+    const commuteInput = screen.getByLabelText<HTMLInputElement>(/Commute \(mins\)/i);
     fireEvent.change(commuteInput, { target: { value: '45' } });
     fireEvent.click(screen.getByRole('button', { name: /Save & Update Routine/i }));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -522,7 +521,6 @@ describe('WCAG 2.2 AA Contrast, Borders & Focus Visibility (Prompt 8.22)', () =>
     const { container } = render(
       <RoutineTimeline
         plan={plan}
-        profile={DEFAULT_PLANNER_PROFILE}
         onToggleComplete={vi.fn()}
         onToggleSkip={vi.fn()}
         onOpenProfile={vi.fn()}
@@ -937,7 +935,6 @@ describe('Navigation, Target Size & Layout Obscuration (Prompt 8.23)', () => {
         <AqiCard data={mockData} activeStandard="CPCB" onStandardChange={vi.fn()} />
         <RoutineTimeline
           plan={plan}
-          profile={DEFAULT_PLANNER_PROFILE}
           onToggleComplete={vi.fn()}
           onToggleSkip={vi.fn()}
           onOpenProfile={vi.fn()}
@@ -1168,9 +1165,13 @@ describe('Announcements, Confirmations, Decorative Icons & Chart Semantics (Prom
     fireEvent.click(copyBtn);
 
     // Verify SustainabilityView headings, cards, and category filtering
-    expect(screen.getByRole('heading', { name: /Practical Sustainable Choices/i })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Transport' }));
-    expect(screen.getByText(/Shift Solo Commutes to Metro or Bus/i)).toBeDefined();
+    expect(
+      screen.getByRole('heading', { name: /Sustainable Alternatives & Low-Emission Routines/i })
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /Clean Transportation/i }));
+    expect(
+      screen.getByText(/Switching Solo Car Commute to Urban Metro \/ Rapid Bus/i)
+    ).toBeDefined();
 
     return waitFor(() => {
       expect(writeText).toHaveBeenCalledTimes(1);

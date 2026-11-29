@@ -112,6 +112,38 @@ function acquireBackgroundInertness(dialogEl: HTMLElement | null): () => void {
   };
 }
 
+function removeFromDialogStack(dialogEl: HTMLElement | null): void {
+  if (!dialogEl) {
+    return;
+  }
+  const idx = activeDialogStack.lastIndexOf(dialogEl);
+  if (idx !== -1) {
+    activeDialogStack.splice(idx, 1);
+  }
+}
+
+function createDialogKeyDownHandler(
+  dialogEl: HTMLElement | null,
+  onClose: () => void
+): (event: KeyboardEvent) => void {
+  return (event: KeyboardEvent) => {
+    if (event.defaultPrevented) {
+      return;
+    }
+    if (dialogEl && activeDialogStack.at(-1) !== dialogEl) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onClose();
+      return;
+    }
+    if (event.key === 'Tab') {
+      handleDialogTabKey(event, dialogEl);
+    }
+  };
+}
+
 /**
  * Provides WCAG 2.2 AA accessible dialog behavior:
  * - Saves trigger focus on mount and restores it on unmount.
@@ -137,34 +169,11 @@ export function useAccessibleDialog({
 
     focusInitialDialogElement(dialogEl, initialFocusRef);
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) {
-        return;
-      }
-      if (dialogEl && activeDialogStack.at(-1) !== dialogEl) {
-        return;
-      }
-
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-
-      if (event.key === 'Tab') {
-        handleDialogTabKey(event, dialogEl);
-      }
-    };
-
+    const handleKeyDown = createDialogKeyDownHandler(dialogEl, onClose);
     globalThis.addEventListener('keydown', handleKeyDown);
     return () => {
       globalThis.removeEventListener('keydown', handleKeyDown);
-      if (dialogEl) {
-        const idx = activeDialogStack.lastIndexOf(dialogEl);
-        if (idx !== -1) {
-          activeDialogStack.splice(idx, 1);
-        }
-      }
+      removeFromDialogStack(dialogEl);
       releaseInertness();
       releaseScrollLock();
       previouslyFocused?.focus();

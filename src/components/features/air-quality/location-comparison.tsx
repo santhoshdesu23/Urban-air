@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AirQualityData, AQIStandard } from '@/types/air-quality';
 import { PRESET_LOCATIONS, PresetLocation } from '@/lib/air-quality/service';
-import { getAQIColor } from '@/lib/air-quality/standards';
+import { getAQIColor, getStandardBreakdownEntry } from '@/lib/air-quality/standards';
 import { ArrowLeftRight, AlertCircle, Loader2, MapPin } from 'lucide-react';
 
 interface LocationComparisonProps {
@@ -15,22 +15,8 @@ function getIndexForStandard(
   data: AirQualityData,
   standard: AQIStandard
 ): { aqi: number | null; category: string } {
-  if (standard === 'US_EPA') {
-    return {
-      aqi: data.current.standardBreakdown.usEpa.aqi,
-      category: data.current.standardBreakdown.usEpa.category,
-    };
-  }
-  if (standard === 'EUROPEAN') {
-    return {
-      aqi: data.current.standardBreakdown.european.aqi,
-      category: data.current.standardBreakdown.european.category,
-    };
-  }
-  return {
-    aqi: data.current.standardBreakdown.cpcb.aqi,
-    category: data.current.standardBreakdown.cpcb.category,
-  };
+  const entry = getStandardBreakdownEntry(data.current, standard);
+  return { aqi: entry.aqi, category: entry.category };
 }
 
 async function fetchCityComparisonData(
@@ -144,6 +130,13 @@ function useCityComparison(candidates: PresetLocation[]) {
   const [errorText, setErrorText] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
+  useEffect(() => {
+    const controllerRef = abortRef;
+    return () => {
+      controllerRef.current?.abort();
+    };
+  }, []);
+
   const selectedPreset: PresetLocation | undefined =
     candidates.find((c) => c.name === selectedCityName) ?? candidates[0];
 
@@ -165,6 +158,56 @@ function useCityComparison(candidates: PresetLocation[]) {
     errorText,
     handleCompare,
   };
+}
+
+function formatComparisonStatusMessage(params: {
+  isLoading: boolean;
+  errorText: string | null;
+  primaryName: string;
+  primaryAqi: number | null;
+  comparedData: AirQualityData | null;
+  comparedAqi: number | null;
+  selectedCityName: string | undefined;
+}): string {
+  if (params.isLoading) {
+    return `Comparing ${params.primaryName} with ${params.selectedCityName ?? 'selected city'}...`;
+  }
+  if (params.errorText || !params.comparedData) {
+    return '';
+  }
+  return `Comparison updated: ${params.primaryName} AQI ${params.primaryAqi ?? 'unavailable'} versus ${params.comparedData.location.name} AQI ${params.comparedAqi ?? 'unavailable'}.`;
+}
+
+function ComparedCityPanel({
+  comparedData,
+  comparedMetrics,
+  comparedColor,
+}: Readonly<{
+  comparedData: AirQualityData | null;
+  comparedMetrics: { aqi: number | null; category: string } | null;
+  comparedColor: ReturnType<typeof getAQIColor> | null;
+}>) {
+  if (comparedData && comparedMetrics && comparedColor) {
+    return (
+      <LocationSnapshotCard
+        title={comparedData.location.name}
+        category={comparedMetrics.category}
+        badgeClass={comparedColor.badgeClass}
+        textClass={comparedColor.textClass}
+        aqi={comparedMetrics.aqi}
+        dominantPollutant={comparedData.current.dominantPollutant}
+        pinClassName="text-slate-700"
+      />
+    );
+  }
+  return (
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-4 text-center text-xs text-slate-600">
+      <span>
+        Select a city above and click &ldquo;Compare Cities&rdquo; to inspect side-by-side pollutant
+        conditions.
+      </span>
+    </div>
+  );
 }
 
 /**
@@ -205,23 +248,27 @@ export function LocationComparison({
     [comparedData, comparedMetrics?.aqi, primaryMetrics.aqi, currentData.location.name]
   );
 
-  const comparisonStatusMessage = useMemo(() => {
-    if (isLoading) {
-      return `Comparing ${currentData.location.name} with ${selectedPreset?.name ?? 'selected city'}...`;
-    }
-    if (errorText || !comparedData) {
-      return '';
-    }
-    return `Comparison updated: ${currentData.location.name} AQI ${primaryMetrics.aqi ?? 'unavailable'} versus ${comparedData.location.name} AQI ${comparedMetrics?.aqi ?? 'unavailable'}.`;
-  }, [
-    comparedData,
-    comparedMetrics?.aqi,
-    currentData.location.name,
-    errorText,
-    isLoading,
-    primaryMetrics.aqi,
-    selectedPreset?.name,
-  ]);
+  const comparisonStatusMessage = useMemo(
+    () =>
+      formatComparisonStatusMessage({
+        isLoading,
+        errorText,
+        primaryName: currentData.location.name,
+        primaryAqi: primaryMetrics.aqi,
+        comparedData,
+        comparedAqi: comparedMetrics?.aqi ?? null,
+        selectedCityName: selectedPreset?.name,
+      }),
+    [
+      comparedData,
+      comparedMetrics?.aqi,
+      currentData.location.name,
+      errorText,
+      isLoading,
+      primaryMetrics.aqi,
+      selectedPreset?.name,
+    ]
+  );
 
   return (
     <section
@@ -298,24 +345,11 @@ export function LocationComparison({
           pinClassName="text-emerald-700"
         />
 
-        {comparedData && comparedMetrics && comparedColor ? (
-          <LocationSnapshotCard
-            title={comparedData.location.name}
-            category={comparedMetrics.category}
-            badgeClass={comparedColor.badgeClass}
-            textClass={comparedColor.textClass}
-            aqi={comparedMetrics.aqi}
-            dominantPollutant={comparedData.current.dominantPollutant}
-            pinClassName="text-slate-700"
-          />
-        ) : (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-4 text-center text-xs text-slate-600">
-            <span>
-              Select a city above and click &ldquo;Compare Cities&rdquo; to inspect side-by-side
-              pollutant conditions.
-            </span>
-          </div>
-        )}
+        <ComparedCityPanel
+          comparedData={comparedData}
+          comparedMetrics={comparedMetrics}
+          comparedColor={comparedColor}
+        />
       </div>
 
       {hotspotSummary ? (

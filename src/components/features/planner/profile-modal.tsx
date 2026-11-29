@@ -1,41 +1,25 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { X, Sliders, Check, User, Home, DollarSign } from 'lucide-react';
 import { useApp } from '@/lib/context/app-context';
 import { LifestyleType, TransportMode, UserPlannerProfile } from '@/types/planner';
-import { useAccessibleDialog, useIsClient } from '@/hooks/use-accessible-dialog';
+import { useAccessibleDialog } from '@/hooks/use-accessible-dialog';
+import { ClientPortal } from '@/components/ui/client-portal';
+import { parseNumericDraft } from '@/lib/validation/numeric-draft';
 
 function parseCommuteMinutesDraft(rawValue: string): {
   valid: boolean;
   value: number;
   error: string | null;
 } {
-  const trimmed = rawValue.trim();
-  if (!trimmed) {
-    return {
-      valid: false,
-      value: 0,
-      error: 'Enter a commute duration between 0 and 180 minutes.',
-    };
-  }
-  if (!/^\d+$/.test(trimmed)) {
-    return {
-      valid: false,
-      value: 0,
-      error: 'Use whole numbers between 0 and 180 minutes.',
-    };
-  }
-  const parsed = Number.parseInt(trimmed, 10);
-  if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > 180) {
-    return {
-      valid: false,
-      value: 0,
-      error: 'Commute duration must be between 0 and 180 minutes.',
-    };
-  }
-  return { valid: true, value: parsed, error: null };
+  return parseNumericDraft(rawValue, {
+    min: 0,
+    max: 180,
+    integer: true,
+    unitLabel: 'minutes',
+    valueLabel: 'commute duration',
+  });
 }
 
 function ProfileModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
@@ -410,9 +394,9 @@ function ProfileModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
 }
 
 export function ProfileModal({ onClose }: Readonly<{ onClose: () => void }>) {
-  const isClient = useIsClient();
-  if (!isClient) {
-    return null;
-  }
-  return createPortal(<ProfileModalDialog onClose={onClose} />, document.body);
+  return (
+    <ClientPortal>
+      <ProfileModalDialog onClose={onClose} />
+    </ClientPortal>
+  );
 }

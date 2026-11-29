@@ -106,6 +106,8 @@ export const locationSearchQuerySchema = z
   })
   .strict();
 
+const TIME_24H_REGEX = /^([0-1]?\d|2[0-3]):[0-5]\d$/;
+
 /**
  * Strict schema for UserPlannerProfile
  */
@@ -121,15 +123,15 @@ export const plannerProfileSchema = z
     ),
     wakeUpTime: z
       .string()
-      .regex(/^([0-1]?\d|2[0-3]):[0-5]\d$/, 'Invalid wakeUpTime format (HH:MM)')
+      .regex(TIME_24H_REGEX, 'Invalid wakeUpTime format (HH:MM)')
       .default('06:30'),
     workHoursStart: z
       .string()
-      .regex(/^([0-1]?\d|2[0-3]):[0-5]\d$/, 'Invalid workHoursStart format (HH:MM)')
+      .regex(TIME_24H_REGEX, 'Invalid workHoursStart format (HH:MM)')
       .default('09:00'),
     workHoursEnd: z
       .string()
-      .regex(/^([0-1]?\d|2[0-3]):[0-5]\d$/, 'Invalid workHoursEnd format (HH:MM)')
+      .regex(TIME_24H_REGEX, 'Invalid workHoursEnd format (HH:MM)')
       .default('17:30'),
     typicalCommuteMinutes: z
       .number({ error: () => 'Commute minutes must be a number' })
@@ -253,6 +255,15 @@ function enqueueContainerChildren(
   return { ok: true };
 }
 
+function resolveComplexityLimits(overrides?: Partial<JsonComplexityLimits>): JsonComplexityLimits {
+  return {
+    maxDepth: overrides?.maxDepth ?? DEFAULT_JSON_LIMITS.maxDepth,
+    maxArrayLength: overrides?.maxArrayLength ?? DEFAULT_JSON_LIMITS.maxArrayLength,
+    maxObjectKeys: overrides?.maxObjectKeys ?? DEFAULT_JSON_LIMITS.maxObjectKeys,
+    maxTotalNodes: overrides?.maxTotalNodes ?? DEFAULT_JSON_LIMITS.maxTotalNodes,
+  };
+}
+
 /**
  * Iterative pre-validation guard that rejects oversized arrays, excessive keys,
  * deep nesting, and large node graphs before Zod traverses collections.
@@ -263,19 +274,15 @@ export function checkJsonComplexity(
   value: unknown,
   overrides?: Partial<JsonComplexityLimits>
 ): { ok: true } | { ok: false; reason: string } {
-  const limits: JsonComplexityLimits = {
-    maxDepth: overrides?.maxDepth ?? DEFAULT_JSON_LIMITS.maxDepth,
-    maxArrayLength: overrides?.maxArrayLength ?? DEFAULT_JSON_LIMITS.maxArrayLength,
-    maxObjectKeys: overrides?.maxObjectKeys ?? DEFAULT_JSON_LIMITS.maxObjectKeys,
-    maxTotalNodes: overrides?.maxTotalNodes ?? DEFAULT_JSON_LIMITS.maxTotalNodes,
-  };
+  const limits = resolveComplexityLimits(overrides);
 
   const stack: Array<{ value: unknown; depth: number }> = [{ value, depth: 0 }];
   const visited = new WeakSet<object>();
   let totalNodes = 0;
 
   while (stack.length > 0) {
-    const entry = stack.pop()!;
+    const entry = stack.pop();
+    if (!entry) break;
     totalNodes += 1;
     if (totalNodes > limits.maxTotalNodes) {
       return { ok: false, reason: 'JSON node count exceeds maximum allowed bound' };

@@ -6,6 +6,7 @@ import { AirQualityData, AQIStandard } from '@/types/air-quality';
 import {
   getAQIColor,
   getStandardAdvisory,
+  getStandardBreakdownEntry,
   getStandardHealthImplication,
   STANDARDS_INFO,
 } from '@/lib/air-quality/standards';
@@ -20,25 +21,11 @@ function resolveStandardDisplayMetrics(
   current: AirQualityData['current'],
   activeStandard: AQIStandard
 ): { displayAqi: number | null; displayCategory: string; isAvailable: boolean } {
-  if (activeStandard === 'US_EPA') {
-    return {
-      displayAqi: current.standardBreakdown.usEpa.aqi,
-      displayCategory: current.standardBreakdown.usEpa.category,
-      isAvailable: Boolean(current.standardBreakdown.usEpa.isAvailable),
-    };
-  }
-  if (activeStandard === 'EUROPEAN') {
-    return {
-      displayAqi: current.standardBreakdown.european.aqi,
-      displayCategory: current.standardBreakdown.european.category,
-      isAvailable: Boolean(current.standardBreakdown.european.isAvailable),
-    };
-  }
-  const cpcbAqi = current.standardBreakdown.cpcb.aqi;
+  const entry = getStandardBreakdownEntry(current, activeStandard);
   return {
-    displayAqi: cpcbAqi,
-    displayCategory: current.standardBreakdown.cpcb.category,
-    isAvailable: Boolean(current.standardBreakdown.cpcb.isSufficientData && cpcbAqi !== null),
+    displayAqi: entry.aqi,
+    displayCategory: entry.category,
+    isAvailable: entry.isAvailable,
   };
 }
 

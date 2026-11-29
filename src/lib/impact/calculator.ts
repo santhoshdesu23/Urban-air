@@ -232,7 +232,6 @@ export function aggregateWeeklyImpactLog(
 ): DailyImpactSummaryRow[] {
   const weekdayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
   const dayMap = new Map<string, DailyImpactSummaryRow>();
-  const orderedKeys: string[] = [];
 
   for (let offset = 6; offset >= 0; offset--) {
     const d = new Date(
@@ -241,7 +240,6 @@ export function aggregateWeeklyImpactLog(
       referenceDate.getDate() - offset
     );
     const key = getLocalDateKey(d);
-    orderedKeys.push(key);
     dayMap.set(key, {
       date: key,
       day: weekdayFormatter.format(d),
@@ -259,5 +257,5 @@ export function aggregateWeeklyImpactLog(
     bucket.entriesCount += 1;
   }
 
-  return orderedKeys.map((k) => dayMap.get(k)!);
+  return Array.from(dayMap.values());
 }

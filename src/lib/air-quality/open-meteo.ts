@@ -752,6 +752,115 @@ function resolveCountryName(country: string | undefined, timezone: string): stri
   return timezone.includes('Kolkata') ? 'India' : 'International';
 }
 
+function parseGeocodingEntry(entry: unknown): GeocodingResult | null {
+  if (typeof entry !== 'object' || entry === null) {
+    return null;
+  }
+  const r = entry as Record<string, unknown>;
+  if (
+    typeof r.id !== 'number' ||
+    !Number.isFinite(r.id) ||
+    typeof r.name !== 'string' ||
+    typeof r.latitude !== 'number' ||
+    !Number.isFinite(r.latitude) ||
+    typeof r.longitude !== 'number' ||
+    !Number.isFinite(r.longitude) ||
+    typeof r.country !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    id: r.id,
+    name: r.name,
+    latitude: r.latitude,
+    longitude: r.longitude,
+    elevation:
+      typeof r.elevation === 'number' && Number.isFinite(r.elevation) ? r.elevation : undefined,
+    admin1: typeof r.admin1 === 'string' ? r.admin1 : undefined,
+    country: r.country,
+    countryCode: typeof r.country_code === 'string' ? r.country_code : undefined,
+  };
+}
+
+function validateAndMapGeocodingResponse(raw: unknown): GeocodingResult[] {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new TypeError('Invalid geocoding response: expected JSON object');
+  }
+  const results = (raw as Record<string, unknown>).results;
+  if (results === undefined || results === null) {
+    return [];
+  }
+  if (!Array.isArray(results)) {
+    throw new TypeError('Invalid geocoding response: "results" must be an array');
+  }
+  return results.map(parseGeocodingEntry).filter((item): item is GeocodingResult => item !== null);
+}
+
+function buildStandardBreakdown(params: {
+  cpcbResult: CPCBOverallResult;
+  usAqi: number | null;
+  usCategory: ReturnType<typeof getUSEPACategory>;
+  europeanAqi: number | null;
+  europeanCategory: ReturnType<typeof getEuropeanCategory>;
+}): AirQualityData['current']['standardBreakdown'] {
+  const { cpcbResult, usAqi, usCategory, europeanAqi, europeanCategory } = params;
+  return {
+    cpcb: {
+      aqi: cpcbResult.aqi,
+      category: cpcbResult.category,
+      isAvailable: cpcbResult.isSufficientData && cpcbResult.aqi !== null,
+      isSufficientData: cpcbResult.isSufficientData,
+      sourceLabel: cpcbResult.sourceLabel,
+      averagingPeriodDescription:
+        '24-hr backward rolling average for PM2.5, PM10, NO2, SO2; 8-hr for CO, O3',
+      calculationMethod: 'CPCB National Air Quality Index (NAQI) linear interpolation standard',
+    },
+    usEpa: {
+      aqi: usAqi,
+      category: usCategory,
+      isAvailable: usAqi !== null,
+      isSufficientData: usAqi !== null,
+      sourceLabel: 'US EPA AQI model estimate — CAMS / Open-Meteo',
+      averagingPeriodDescription: 'Hourly NowCast / Instantaneous surrogate',
+      calculationMethod: 'US EPA Technical Assistance Document for Daily Air Quality',
+    },
+    european: {
+      aqi: europeanAqi,
+      category: europeanCategory,
+      isAvailable: europeanAqi !== null,
+      isSufficientData: europeanAqi !== null,
+      sourceLabel: 'European Air Quality Index model estimate — CAMS / Open-Meteo',
+      averagingPeriodDescription: 'Hourly concentration band thresholds',
+      calculationMethod: 'European Environment Agency (EEA) 1-6 Index Bands',
+    },
+  };
+}
+
+function buildCurrentAirQualitySection(params: {
+  cpcbResult: CPCBOverallResult;
+  colorInfo: ReturnType<typeof getAQIColor>;
+  dataStatus: AirQualityData['current']['dataStatus'];
+  pollutants: Record<DominantPollutant, PollutantMeasurement>;
+  standardBreakdown: AirQualityData['current']['standardBreakdown'];
+}): AirQualityData['current'] {
+  const { cpcbResult, colorInfo, dataStatus, pollutants, standardBreakdown } = params;
+  return {
+    aqi: cpcbResult.aqi,
+    category: cpcbResult.category,
+    colorHex: colorInfo.hex,
+    badgeVariant: colorInfo.badgeVariant,
+    dominantPollutant: cpcbResult.dominantPollutant,
+    healthImplication: getCPCBHealthImplication(cpcbResult.category),
+    cautiousAdvisory: getCPCBCautiousAdvisory(cpcbResult.category, cpcbResult.dominantPollutant),
+    isSufficientData: cpcbResult.isSufficientData,
+    dataStatus,
+    sourceLabel: cpcbResult.sourceLabel,
+    averagingSummary: cpcbResult.averagingSummary,
+    pollutants,
+    standardBreakdown,
+  };
+}
+
 export class OpenMeteoAirQualityProvider implements AirQualityProvider {
   name = 'Open-Meteo CAMS Atmospheric Engine';
   isModelProvider = true;
@@ -790,46 +899,25 @@ export class OpenMeteoAirQualityProvider implements AirQualityProvider {
       trimmed
     )}&count=8&language=en&format=json`;
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
-
       const res = await fetch(url, { signal: controller.signal });
-      clearTimeout(timeoutId);
-
       if (!res.ok) {
         throw new Error(`Geocoding failed with status: ${res.status}`);
       }
 
-      const data = await res.json();
-      if (!data.results || !Array.isArray(data.results)) {
-        return [];
-      }
-
-      return data.results.map(
-        (r: {
-          id: number;
-          name: string;
-          latitude: number;
-          longitude: number;
-          elevation?: number;
-          admin1?: string;
-          country: string;
-          country_code?: string;
-        }) => ({
-          id: r.id,
-          name: r.name,
-          latitude: r.latitude,
-          longitude: r.longitude,
-          elevation: r.elevation,
-          admin1: r.admin1,
-          country: r.country,
-          countryCode: r.country_code,
-        })
-      );
+      const raw: unknown = await res.json();
+      return validateAndMapGeocodingResponse(raw);
     } catch (err) {
       console.error('Error fetching geocoding results:', err);
-      return [];
+      if (err instanceof Error || err instanceof DOMException) {
+        throw err;
+      }
+      throw new Error('Failed to search locations');
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -856,19 +944,18 @@ export class OpenMeteoAirQualityProvider implements AirQualityProvider {
     let raw: unknown;
     try {
       const res = await fetch(url, { signal: controller.signal });
-      clearTimeout(timeoutId);
-
       if (!res.ok) {
         throw new Error(`Open-Meteo responded with status ${res.status}`);
       }
       raw = await res.json();
     } catch (err) {
-      clearTimeout(timeoutId);
       console.error('Failed to fetch from Open-Meteo:', err);
       if (cached) {
         return this.normalizeResponse(cached.raw, locationName, country);
       }
       throw new Error('Unable to retrieve air quality data. Please check your network connection.');
+    } finally {
+      clearTimeout(timeoutId);
     }
 
     validateOpenMeteoResponse(raw);
@@ -963,54 +1050,19 @@ export class OpenMeteoAirQualityProvider implements AirQualityProvider {
         modelInfo: `${modelMeta.spatialResolution} · ${modelMeta.nativeTemporalResolutionSeconds / 3600}h native step · ${modelMeta.isHourlyInterpolated ? 'Hourly interpolated' : 'Native hourly'}`,
       },
       activeStandard: 'CPCB',
-      current: {
-        aqi: cpcbResult.aqi,
-        category: cpcbResult.category,
-        colorHex: colorInfo.hex,
-        badgeVariant: colorInfo.badgeVariant,
-        dominantPollutant: cpcbResult.dominantPollutant,
-        healthImplication: getCPCBHealthImplication(cpcbResult.category),
-        cautiousAdvisory: getCPCBCautiousAdvisory(
-          cpcbResult.category,
-          cpcbResult.dominantPollutant
-        ),
-        isSufficientData: cpcbResult.isSufficientData,
+      current: buildCurrentAirQualitySection({
+        cpcbResult,
+        colorInfo,
         dataStatus,
-        sourceLabel: cpcbResult.sourceLabel,
-        averagingSummary: cpcbResult.averagingSummary,
         pollutants,
-        standardBreakdown: {
-          cpcb: {
-            aqi: cpcbResult.aqi,
-            category: cpcbResult.category,
-            isAvailable: cpcbResult.isSufficientData && cpcbResult.aqi !== null,
-            isSufficientData: cpcbResult.isSufficientData,
-            sourceLabel: cpcbResult.sourceLabel,
-            averagingPeriodDescription:
-              '24-hr backward rolling average for PM2.5, PM10, NO2, SO2; 8-hr for CO, O3',
-            calculationMethod:
-              'CPCB National Air Quality Index (NAQI) linear interpolation standard',
-          },
-          usEpa: {
-            aqi: usAqi,
-            category: usCategory,
-            isAvailable: usAqi !== null,
-            isSufficientData: usAqi !== null,
-            sourceLabel: 'US EPA AQI model estimate — CAMS / Open-Meteo',
-            averagingPeriodDescription: 'Hourly NowCast / Instantaneous surrogate',
-            calculationMethod: 'US EPA Technical Assistance Document for Daily Air Quality',
-          },
-          european: {
-            aqi: europeanAqi,
-            category: europeanCategory,
-            isAvailable: europeanAqi !== null,
-            isSufficientData: europeanAqi !== null,
-            sourceLabel: 'European Air Quality Index model estimate — CAMS / Open-Meteo',
-            averagingPeriodDescription: 'Hourly concentration band thresholds',
-            calculationMethod: 'European Environment Agency (EEA) 1-6 Index Bands',
-          },
-        },
-      },
+        standardBreakdown: buildStandardBreakdown({
+          cpcbResult,
+          usAqi,
+          usCategory,
+          europeanAqi,
+          europeanCategory,
+        }),
+      }),
       forecast: {
         hourly: hourlyForecast,
         daily: dailyOutlook,

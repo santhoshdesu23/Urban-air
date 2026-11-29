@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/lib/context/app-context';
 import type { AirQualityData, AQIStandard } from '@/types/air-quality';
 import { AssistantMessage } from '@/types/assistant';
+import { getStandardBreakdownEntry } from '@/lib/air-quality/standards';
 import { Sparkles, Send, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 const STARTER_PROMPTS = [
@@ -27,11 +28,12 @@ interface AssistantRequestPayload {
   hasSensitiveMembers: boolean;
 }
 
-async function fetchAssistantResponse(payload: AssistantRequestPayload) {
+async function fetchAssistantResponse(payload: AssistantRequestPayload, signal?: AbortSignal) {
   const res = await fetch('/api/assistant', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+    signal,
   });
 
   if (!res.ok) {
@@ -243,13 +245,8 @@ function resolveStandardWelcomeMetrics(
   activeStandard: AQIStandard
 ): { aqi: number | null; category: string } | null {
   if (!airQuality) return null;
-  if (activeStandard === 'US_EPA') {
-    return airQuality.current.standardBreakdown.usEpa;
-  }
-  if (activeStandard === 'EUROPEAN') {
-    return airQuality.current.standardBreakdown.european;
-  }
-  return airQuality.current.standardBreakdown.cpcb;
+  const entry = getStandardBreakdownEntry(airQuality.current, activeStandard);
+  return { aqi: entry.aqi, category: entry.category };
 }
 
 function createInitialAssistantMessage(params: {
@@ -279,6 +276,7 @@ function createInitialAssistantMessage(params: {
 async function submitAssistantQuery(params: {
   candidateQuery: string;
   isSubmittingRef: React.RefObject<boolean>;
+  abortControllerRef: React.RefObject<AbortController | null>;
   payloadContext: Omit<AssistantRequestPayload, 'message'>;
   setErrorText: React.Dispatch<React.SetStateAction<string | null>>;
   setMessages: React.Dispatch<React.SetStateAction<AssistantMessage[]>>;
@@ -289,6 +287,7 @@ async function submitAssistantQuery(params: {
   const {
     candidateQuery,
     isSubmittingRef,
+    abortControllerRef,
     payloadContext,
     setErrorText,
     setMessages,
@@ -298,6 +297,10 @@ async function submitAssistantQuery(params: {
   } = params;
   const textToSend = candidateQuery.trim();
   if (!textToSend || isSubmittingRef.current) return;
+
+  abortControllerRef.current?.abort();
+  const controller = new AbortController();
+  abortControllerRef.current = controller;
 
   isSubmittingRef.current = true;
   setErrorText(null);
@@ -313,10 +316,16 @@ async function submitAssistantQuery(params: {
   setIsLoading(true);
 
   try {
-    const data = await fetchAssistantResponse({
-      message: textToSend,
-      ...payloadContext,
-    });
+    const data = await fetchAssistantResponse(
+      {
+        message: textToSend,
+        ...payloadContext,
+      },
+      controller.signal
+    );
+    if (controller.signal.aborted) {
+      return;
+    }
 
     const summary = data.structuredResponse?.summary ?? 'Analysis complete.';
     const assistantMsg: AssistantMessage = {
@@ -332,13 +341,18 @@ async function submitAssistantQuery(params: {
     setMessages((prev) => [...prev, assistantMsg]);
     setAnnouncementText(`BreatheWise Advisor response: ${summary}`);
   } catch (err: unknown) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return;
+    }
     console.error('Assistant error:', err);
     const msg =
       err instanceof Error ? err.message : 'Unable to generate advice right now. Please try again.';
     setErrorText(msg);
   } finally {
-    isSubmittingRef.current = false;
-    setIsLoading(false);
+    if (abortControllerRef.current === controller) {
+      isSubmittingRef.current = false;
+      setIsLoading(false);
+    }
   }
 }
 
@@ -351,6 +365,14 @@ export function AssistantView() {
   const [errorText, setErrorText] = useState<string | null>(null);
   const [announcementText, setAnnouncementText] = useState('');
   const isSubmittingRef = useRef(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controllerRef = abortControllerRef;
+    return () => {
+      controllerRef.current?.abort();
+    };
+  }, []);
 
   const welcomeMessage = useMemo(
     () =>
@@ -373,6 +395,7 @@ export function AssistantView() {
     await submitAssistantQuery({
       candidateQuery,
       isSubmittingRef,
+      abortControllerRef,
       payloadContext: {
         locationName: currentLocation.name,
         lat: currentLocation.latitude,

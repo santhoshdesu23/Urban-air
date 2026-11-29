@@ -64,15 +64,3 @@ export interface DailyPlan {
   overallSummary: string;
   exposureHoursAvoided: number | null;
 }
-
-export interface RecommendationsRequest {
-  profile: UserPlannerProfile;
-  lat: number;
-  lon: number;
-  locationName?: string;
-  country?: string;
-}
-
-export interface RecommendationsResponse {
-  plan: DailyPlan;
-}

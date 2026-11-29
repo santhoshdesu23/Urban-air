@@ -101,9 +101,10 @@ function PollutantCard({
   item: PollutantMeasurement;
   isDominant: boolean;
 }>) {
-  const isAvailable = item.isAvailable && item.value !== null;
-  const ratio = isAvailable ? Math.min(2.5, item.value! / (item.safeLimit || 1)) : 0;
-  const isOverLimit = isAvailable && item.value! > item.safeLimit;
+  const numericValue = item.isAvailable ? item.value : null;
+  const isAvailable = numericValue !== null;
+  const ratio = numericValue === null ? 0 : Math.min(2.5, numericValue / (item.safeLimit || 1));
+  const isOverLimit = numericValue !== null && numericValue > item.safeLimit;
   const meta = POLLUTANT_DESCRIPTIONS[code];
   const limitStatus = getLimitStatusMeta(isAvailable, isOverLimit, item.value, item.safeLimit);
 

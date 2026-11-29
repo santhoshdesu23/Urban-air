@@ -1,6 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { NextRequest } from 'next/server';
-import { GET as getAirQuality, DELETE as deleteAirQuality } from '@/app/api/air-quality/route';
+import { NextRequest, NextResponse } from 'next/server';
+import {
+  GET as getAirQuality,
+  OPTIONS as optionsAirQuality,
+  POST as postAirQuality,
+  PUT as putAirQuality,
+  DELETE as deleteAirQuality,
+} from '@/app/api/air-quality/route';
 import {
   GET as searchLocations,
   OPTIONS as optionsLocations,
@@ -11,60 +17,31 @@ import {
 import {
   POST as postRecommendations,
   OPTIONS as optionsRecommendations,
+  GET as getRecommendations,
   PUT as putRecommendations,
   DELETE as deleteRecommendations,
 } from '@/app/api/recommendations/route';
 import {
+  POST as postAssistant,
+  OPTIONS as optionsAssistant,
   GET as getAssistant,
   PUT as putAssistant,
   DELETE as deleteAssistant,
 } from '@/app/api/assistant/route';
 import { airQualityService } from '@/lib/air-quality/service';
 import { setRateLimitEnforcerOverride } from '@/lib/security/distributed-rate-limit';
+import { withApiGuard } from '@/lib/security/api-guard';
+import { apiErrorResponse } from '@/lib/validation/api-response';
+import { createMockAirQualityData } from '@/test/fixtures/air-quality';
 
-const MOCK_AQI_PAYLOAD = {
+const MOCK_AQI_PAYLOAD = createMockAirQualityData({
   location: { name: 'BoundaryCity', latitude: 28.6, longitude: 77.2, country: 'India' },
   current: {
+    ...createMockAirQualityData().current,
     aqi: 95,
     category: 'Satisfactory',
-    dominantPollutant: 'PM2.5',
-    usEpaAqi: 82,
-    usEpaCategory: 'Moderate',
-    europeanAqi: 2,
-    europeanCategory: 'Fair',
-    healthImplication: 'Acceptable air quality.',
-    cautiousAdvisory: 'Normal routine.',
-    isSufficientData: true,
-    dataStatus: 'available' as const,
-    pollutants: {
-      'PM2.5': { pollutant: 'PM2.5', value: 32, averagedValue: 32, unit: 'ug/m3', aqi: 53 },
-      PM10: { pollutant: 'PM10', value: 60, averagedValue: 60, unit: 'ug/m3', aqi: 60 },
-      NO2: { pollutant: 'NO2', value: 20, averagedValue: 20, unit: 'ug/m3', aqi: 25 },
-      SO2: { pollutant: 'SO2', value: 8, averagedValue: 8, unit: 'ug/m3', aqi: 10 },
-      CO: { pollutant: 'CO', value: 0.7, averagedValue: 0.7, unit: 'mg/m3', aqi: 35 },
-      O3: { pollutant: 'O3', value: 40, averagedValue: 40, unit: 'ug/m3', aqi: 40 },
-    },
   },
-  forecast: {
-    hourly: [],
-    daily: [],
-    bestOutdoorWindow: null,
-    highestRiskPeriod: null,
-  },
-  source: 'Copernicus CAMS',
-  modelMetadata: {
-    modelName: 'CAMS Global',
-    domain: 'cams_global' as const,
-    geographicDomain: 'Global',
-    spatialResolution: '40km',
-    nativeTemporalResolutionSeconds: 3600,
-    isForecastModel: true,
-  },
-  fetchedAt: '2026-11-29T12:00:00.000Z',
-  timezone: 'UTC',
-  lastUpdated: '12:00',
-  summary: 'Satisfactory conditions.',
-};
+});
 
 const BASE_PROFILE = {
   lifestyle: 'working_professional',
@@ -85,6 +62,28 @@ const BASE_PROFILE = {
   homeSizeCategory: 'medium',
   budgetTier: 'low_cost',
 };
+
+const ALLOWED_ORIGIN = 'https://allowed.breathewise.test';
+const DENIED_ORIGIN = 'https://evil.example.org';
+
+function expectNonCacheable(res: Response): void {
+  expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+}
+
+function expectAllowedCors(res: Response, origin: string = ALLOWED_ORIGIN): void {
+  expect(res.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+  expect(res.headers.get('Vary')).toBe('Origin');
+}
+
+function expectDeniedCors(res: Response): void {
+  expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
+  expect(res.headers.get('Vary')).toBe('Origin');
+}
+
+function expectMethodNotAllowed(res: Response): void {
+  expect(res.status).toBe(405);
+  expectNonCacheable(res);
+}
 
 describe('API Route Edge Cases & Contracts (T-4)', () => {
   beforeEach(() => {
@@ -125,6 +124,7 @@ describe('API Route Edge Cases & Contracts (T-4)', () => {
         new NextRequest('http://localhost:3000/api/location/search?q=De')
       );
       expect(res2.status).toBe(200);
+      expectNonCacheable(res2);
       const body2 = await res2.json();
       expect(body2.results).toHaveLength(1);
       expect(spy).toHaveBeenCalledWith('De');
@@ -145,6 +145,8 @@ describe('API Route Edge Cases & Contracts (T-4)', () => {
         new NextRequest('http://localhost:3000/api/location/search?q=Delhi')
       );
       expect(res.status).toBe(502);
+      expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(res.headers.get('X-RateLimit-Limit')).toBe('60');
       const body = await res.json();
       expect(body.code).toBe('UPSTREAM_PROVIDER_ERROR');
     });
@@ -179,9 +181,9 @@ describe('API Route Edge Cases & Contracts (T-4)', () => {
       );
       expect(getDenied.status).toBe(403);
 
-      expect(postLocations().status).toBe(405);
-      expect(putLocations().status).toBe(405);
-      expect(deleteLocations().status).toBe(405);
+      expectMethodNotAllowed(postLocations());
+      expectMethodNotAllowed(putLocations());
+      expectMethodNotAllowed(deleteLocations());
     });
   });
 
@@ -189,7 +191,7 @@ describe('API Route Edge Cases & Contracts (T-4)', () => {
     it('enforces CORS, 413 payload limit, 405 methods, and commute boundaries (0 and 360)', async () => {
       vi.stubEnv('NODE_ENV', 'production');
       vi.stubEnv('ALLOWED_ORIGINS', 'https://allowed.breathewise.test');
-      vi.spyOn(airQualityService, 'getAirQuality').mockResolvedValue(MOCK_AQI_PAYLOAD as never);
+      vi.spyOn(airQualityService, 'getAirQuality').mockResolvedValue(MOCK_AQI_PAYLOAD);
 
       const optOk = optionsRecommendations(
         new NextRequest('https://api.breathewise.test/api/recommendations', {
@@ -227,6 +229,8 @@ describe('API Route Edge Cases & Contracts (T-4)', () => {
         })
       );
       expect(oversized.status).toBe(413);
+      expectNonCacheable(oversized);
+      expectAllowedCors(oversized);
 
       for (const commute of [0, 360]) {
         const res = await postRecommendations(
@@ -244,40 +248,223 @@ describe('API Route Edge Cases & Contracts (T-4)', () => {
           })
         );
         expect(res.status).toBe(200);
-        expect(res.headers.get('Access-Control-Allow-Origin')).toBe(
-          'https://allowed.breathewise.test'
-        );
+        expectNonCacheable(res);
+        expectAllowedCors(res);
       }
 
-      expect(putRecommendations().status).toBe(405);
-      expect(deleteRecommendations().status).toBe(405);
+      expectMethodNotAllowed(getRecommendations());
+      expectMethodNotAllowed(putRecommendations());
+      expectMethodNotAllowed(deleteRecommendations());
     });
   });
 
   describe('/api/assistant & /api/air-quality', () => {
-    it('returns 405 for unsupported HTTP methods on /api/assistant and /api/air-quality', () => {
-      expect(getAssistant().status).toBe(405);
-      expect(putAssistant().status).toBe(405);
-      expect(deleteAssistant().status).toBe(405);
-      expect(deleteAirQuality().status).toBe(405);
+    it('returns 405 with non-cacheable headers for unsupported HTTP methods on /api/assistant and /api/air-quality', () => {
+      for (const res of [
+        getAssistant(),
+        putAssistant(),
+        deleteAssistant(),
+        postAirQuality(),
+        putAirQuality(),
+        deleteAirQuality(),
+      ]) {
+        expectMethodNotAllowed(res);
+      }
     });
 
-    it('accepts exact coordinate boundaries (+/-90, +/-180) and defaults location name on /api/air-quality', async () => {
-      const spy = vi
-        .spyOn(airQualityService, 'getAirQuality')
-        .mockResolvedValue(MOCK_AQI_PAYLOAD as never);
+    it('accepts exact coordinate boundaries (+/-90, +/-180), defaults location name, and rejects invalid coordinates with CORS + no-store', async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('ALLOWED_ORIGINS', ALLOWED_ORIGIN);
+      const spy = vi.spyOn(airQualityService, 'getAirQuality').mockResolvedValue(MOCK_AQI_PAYLOAD);
 
       const minRes = await getAirQuality(
-        new NextRequest('http://localhost:3000/api/air-quality?lat=-90&lon=-180')
+        new NextRequest('https://api.breathewise.test/api/air-quality?lat=-90&lon=-180', {
+          headers: { origin: ALLOWED_ORIGIN },
+        })
       );
       expect(minRes.status).toBe(200);
+      expectNonCacheable(minRes);
+      expectAllowedCors(minRes);
       expect(spy).toHaveBeenCalledWith(-90, -180, 'Selected Location', undefined);
 
       const maxRes = await getAirQuality(
         new NextRequest('http://localhost:3000/api/air-quality?lat=90&lon=180&name=Pole')
       );
       expect(maxRes.status).toBe(200);
+      expectNonCacheable(maxRes);
       expect(spy).toHaveBeenCalledWith(90, 180, 'Pole', undefined);
+
+      const badRes = await getAirQuality(
+        new NextRequest('https://api.breathewise.test/api/air-quality?lat=999&lon=77', {
+          headers: { origin: ALLOWED_ORIGIN },
+        })
+      );
+      expect(badRes.status).toBe(400);
+      expectNonCacheable(badRes);
+      expectAllowedCors(badRes);
+    });
+  });
+
+  describe('Shared API Guard & Cross-Route CORS / Cache-Control Contracts', () => {
+    it.each([
+      {
+        name: '/api/air-quality',
+        url: 'https://api.breathewise.test/api/air-quality?lat=28.6&lon=77.2',
+        method: 'GET',
+        allowedMethods: 'GET, OPTIONS',
+        optionsHandler: optionsAirQuality,
+        invoke: (req: NextRequest) => getAirQuality(req),
+      },
+      {
+        name: '/api/location/search',
+        url: 'https://api.breathewise.test/api/location/search?q=Delhi',
+        method: 'GET',
+        allowedMethods: 'GET, OPTIONS',
+        optionsHandler: optionsLocations,
+        invoke: (req: NextRequest) => searchLocations(req),
+      },
+      {
+        name: '/api/recommendations',
+        url: 'https://api.breathewise.test/api/recommendations',
+        method: 'POST',
+        allowedMethods: 'POST, OPTIONS',
+        optionsHandler: optionsRecommendations,
+        invoke: (req: NextRequest) => postRecommendations(req),
+      },
+      {
+        name: '/api/assistant',
+        url: 'https://api.breathewise.test/api/assistant',
+        method: 'POST',
+        allowedMethods: 'POST, OPTIONS',
+        optionsHandler: optionsAssistant,
+        invoke: (req: NextRequest) => postAssistant(req),
+      },
+    ])(
+      'enforces OPTIONS preflight (204/403), denied origin 403, Vary, and Cache-Control on $name',
+      async ({ url, method, allowedMethods, optionsHandler, invoke }) => {
+        vi.stubEnv('NODE_ENV', 'production');
+        vi.stubEnv('ALLOWED_ORIGINS', ALLOWED_ORIGIN);
+
+        const preflightOk = optionsHandler(
+          new NextRequest(url, { method: 'OPTIONS', headers: { origin: ALLOWED_ORIGIN } })
+        );
+        expect(preflightOk.status).toBe(204);
+        expectNonCacheable(preflightOk);
+        expectAllowedCors(preflightOk);
+        expect(preflightOk.headers.get('Access-Control-Allow-Methods')).toBe(allowedMethods);
+        expect(preflightOk.headers.get('Access-Control-Allow-Headers')).toBe('Content-Type');
+        expect(preflightOk.headers.get('Access-Control-Max-Age')).toBe('86400');
+
+        const preflightDenied = optionsHandler(
+          new NextRequest(url, { method: 'OPTIONS', headers: { origin: DENIED_ORIGIN } })
+        );
+        expect(preflightDenied.status).toBe(403);
+        expectNonCacheable(preflightDenied);
+        expect(preflightDenied.headers.get('Access-Control-Allow-Origin')).toBeNull();
+
+        const deniedReq = new NextRequest(url, {
+          method,
+          headers: {
+            origin: DENIED_ORIGIN,
+            ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+          },
+          ...(method === 'POST' ? { body: JSON.stringify({ message: 'test' }) } : {}),
+        });
+        const deniedRes = await invoke(deniedReq);
+        expect(deniedRes.status).toBe(403);
+        expectNonCacheable(deniedRes);
+        expectDeniedCors(deniedRes);
+      }
+    );
+
+    it('withApiGuard attaches Cache-Control, CORS, and rate-limit headers across 200, 429, 500, and 502 responses', async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('ALLOWED_ORIGINS', ALLOWED_ORIGIN);
+
+      const okRes = await withApiGuard(
+        new NextRequest('https://api.breathewise.test/api/air-quality', {
+          headers: { origin: ALLOWED_ORIGIN },
+        }),
+        { endpoint: 'air-quality' },
+        () => NextResponse.json({ ok: true })
+      );
+      expect(okRes.status).toBe(200);
+      expectNonCacheable(okRes);
+      expectAllowedCors(okRes);
+      expect(okRes.headers.get('X-RateLimit-Limit')).toBe('60');
+
+      const defaultErrRes = await withApiGuard(
+        new NextRequest('https://api.breathewise.test/api/air-quality', {
+          headers: { origin: ALLOWED_ORIGIN },
+        }),
+        { endpoint: 'air-quality' },
+        () => {
+          throw new Error('Unexpected failure');
+        }
+      );
+      expect(defaultErrRes.status).toBe(500);
+      expectNonCacheable(defaultErrRes);
+      expectAllowedCors(defaultErrRes);
+      expect(defaultErrRes.headers.get('X-RateLimit-Limit')).toBe('60');
+
+      const customErrRes = await withApiGuard(
+        new NextRequest('https://api.breathewise.test/api/air-quality', {
+          headers: { origin: ALLOWED_ORIGIN },
+        }),
+        {
+          endpoint: 'air-quality',
+          onError: () => apiErrorResponse('Upstream failed', 'UPSTREAM_PROVIDER_ERROR', 502),
+        },
+        () => {
+          throw new Error('Upstream down');
+        }
+      );
+      expect(customErrRes.status).toBe(502);
+      expectNonCacheable(customErrRes);
+      expectAllowedCors(customErrRes);
+      expect(customErrRes.headers.get('X-RateLimit-Limit')).toBe('60');
+
+      setRateLimitEnforcerOverride(() => ({
+        errorResponse: apiErrorResponse(
+          'Too many requests',
+          'RATE_LIMIT_EXCEEDED',
+          429,
+          undefined,
+          {
+            'Retry-After': '30',
+          }
+        ),
+        result: {
+          success: false,
+          status: 429,
+          errorCode: 'RATE_LIMIT_EXCEEDED',
+          errorMessage: 'Too many requests',
+          limit: 60,
+          remaining: 0,
+          reset: Date.now() + 30_000,
+          retryAfterSeconds: 30,
+          headers: {
+            'X-RateLimit-Limit': '60',
+            'X-RateLimit-Remaining': '0',
+            'X-RateLimit-Reset': String(Math.ceil((Date.now() + 30_000) / 1000)),
+            'Retry-After': '30',
+          },
+          isDistributed: false,
+        },
+      }));
+
+      const throttledRes = await withApiGuard(
+        new NextRequest('https://api.breathewise.test/api/air-quality', {
+          headers: { origin: ALLOWED_ORIGIN },
+        }),
+        { endpoint: 'air-quality' },
+        () => NextResponse.json({ ok: true })
+      );
+      expect(throttledRes.status).toBe(429);
+      expectNonCacheable(throttledRes);
+      expectAllowedCors(throttledRes);
+      expect(throttledRes.headers.get('Retry-After')).toBe('30');
+      expect(throttledRes.headers.get('X-RateLimit-Limit')).toBe('60');
     });
   });
 });

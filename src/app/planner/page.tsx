@@ -7,7 +7,7 @@ import { ProfileModal } from '@/components/features/planner/profile-modal';
 import { SlidersHorizontal } from 'lucide-react';
 
 export default function PlannerPage() {
-  const { dailyPlan, profile, toggleRoutineComplete, toggleRoutineSkip, regeneratePlan } = useApp();
+  const { dailyPlan, toggleRoutineComplete, toggleRoutineSkip, regeneratePlan } = useApp();
 
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
@@ -38,7 +38,6 @@ export default function PlannerPage() {
       {/* Routine Timeline */}
       <RoutineTimeline
         plan={dailyPlan}
-        profile={profile}
         onToggleComplete={toggleRoutineComplete}
         onToggleSkip={toggleRoutineSkip}
         onOpenProfile={() => setIsProfileModalOpen(true)}

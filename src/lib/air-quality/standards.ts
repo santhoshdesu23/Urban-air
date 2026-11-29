@@ -1,12 +1,49 @@
-import {
-  AQICategoryUSEPA,
+import type {
+  AirQualityData,
   AQICategoryEuropean,
+  AQICategoryUSEPA,
   AQIStandard,
   DominantPollutant,
 } from '@/types/air-quality';
 
+/**
+ * Type guard verifying a value is a finite, non-negative number.
+ */
+export function isValidNonNegativeNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+/**
+ * Resolves the AQI value, category label, and availability flag for the selected standard.
+ */
+export function getStandardBreakdownEntry(
+  current: AirQualityData['current'],
+  standard: AQIStandard
+): { aqi: number | null; category: string; isAvailable: boolean } {
+  if (standard === 'US_EPA') {
+    return {
+      aqi: current.standardBreakdown.usEpa.aqi,
+      category: current.standardBreakdown.usEpa.category,
+      isAvailable: Boolean(current.standardBreakdown.usEpa.isAvailable),
+    };
+  }
+  if (standard === 'EUROPEAN') {
+    return {
+      aqi: current.standardBreakdown.european.aqi,
+      category: current.standardBreakdown.european.category,
+      isAvailable: Boolean(current.standardBreakdown.european.isAvailable),
+    };
+  }
+  const cpcbAqi = current.standardBreakdown.cpcb.aqi;
+  return {
+    aqi: cpcbAqi,
+    category: current.standardBreakdown.cpcb.category,
+    isAvailable: Boolean(current.standardBreakdown.cpcb.isSufficientData && cpcbAqi !== null),
+  };
+}
+
 export function getUSEPACategory(aqi: number | null | undefined): AQICategoryUSEPA | 'Unavailable' {
-  if (aqi === null || aqi === undefined || Number.isNaN(aqi) || !Number.isFinite(aqi) || aqi < 0) {
+  if (!isValidNonNegativeNumber(aqi)) {
     return 'Unavailable';
   }
   if (aqi <= 50) return 'Good';

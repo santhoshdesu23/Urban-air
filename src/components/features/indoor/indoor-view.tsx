@@ -82,7 +82,7 @@ function ChecklistItemButton({
             {item.timingHint}
           </span>
           <span
-            className={`rounded px-1.5 py-0.2 text-[10px] font-semibold ${
+            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
               item.importance === 'Essential'
                 ? 'bg-rose-100 text-rose-900'
                 : 'bg-slate-100 text-slate-700'

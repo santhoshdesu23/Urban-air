@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { COMMUNITY_ACTION_GUIDES, COMMUNITY_CHALLENGES } from '@/lib/community/challenges';
 import { CommunityChallenge } from '@/types/community';
 import {
@@ -143,13 +143,61 @@ function InstitutionalGuideCard({
   );
 }
 
+function useCopyActionPlanNotice() {
+  const [copiedNotice, setCopiedNotice] = useState(false);
+  const [copyStatusMessage, setCopyStatusMessage] = useState('');
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const timerRef = copyTimerRef;
+    return () => {
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  const copyPlan = (activeChallenge: CommunityChallenge) => {
+    const planText = `BreatheWise Community Clean Air Action Plan\nChallenge: ${activeChallenge.title}\nGoal: ${activeChallenge.goal}\n\nDaily Steps:\n${activeChallenge.steps
+      .map((s) => `Day ${s.dayNumber}: ${s.title} - ${s.description}`)
+      .join('\n')}\n\nGenerated via BreatheWise Urban Air Assistant.`;
+
+    const writeText = navigator.clipboard?.writeText;
+    if (!writeText) {
+      setCopyStatusMessage(
+        'Clipboard copy is unavailable in this browser. Use Print to save the action plan.'
+      );
+      return;
+    }
+
+    void writeText
+      .call(navigator.clipboard, planText)
+      .then(() => {
+        setCopiedNotice(true);
+        setCopyStatusMessage(`Copied ${activeChallenge.title} action plan to clipboard.`);
+        if (copyTimerRef.current !== null) {
+          clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = setTimeout(() => {
+          setCopiedNotice(false);
+          copyTimerRef.current = null;
+        }, 3000);
+      })
+      .catch((err: unknown) => {
+        console.warn('Clipboard copy unavailable:', err);
+        setCopyStatusMessage('Unable to copy automatically. Please use Print instead.');
+      });
+  };
+
+  return { copiedNotice, copyStatusMessage, copyPlan };
+}
+
 export function CommunityView() {
   const [challenges, setChallenges] = useState<CommunityChallenge[]>(COMMUNITY_CHALLENGES);
   const [selectedChallengeId, setSelectedChallengeId] = useState<string>(
     COMMUNITY_CHALLENGES[0].id
   );
-  const [copiedNotice, setCopiedNotice] = useState(false);
-  const [copyStatusMessage, setCopyStatusMessage] = useState('');
+  const { copiedNotice, copyStatusMessage, copyPlan } = useCopyActionPlanNotice();
 
   useEffect(() => {
     const saved = readValidatedStorage(
@@ -180,29 +228,7 @@ export function CommunityView() {
   const progressPercent = Math.round((completedSteps / activeChallenge.steps.length) * 100);
 
   const handleCopyPlan = () => {
-    const planText = `BreatheWise Community Clean Air Action Plan\nChallenge: ${activeChallenge.title}\nGoal: ${activeChallenge.goal}\n\nDaily Steps:\n${activeChallenge.steps
-      .map((s) => `Day ${s.dayNumber}: ${s.title} - ${s.description}`)
-      .join('\n')}\n\nGenerated via BreatheWise Urban Air Assistant.`;
-
-    const writeText = navigator.clipboard?.writeText;
-    if (!writeText) {
-      setCopyStatusMessage(
-        'Clipboard copy is unavailable in this browser. Use Print to save the action plan.'
-      );
-      return;
-    }
-
-    void writeText
-      .call(navigator.clipboard, planText)
-      .then(() => {
-        setCopiedNotice(true);
-        setCopyStatusMessage(`Copied ${activeChallenge.title} action plan to clipboard.`);
-        setTimeout(() => setCopiedNotice(false), 3000);
-      })
-      .catch((err: unknown) => {
-        console.warn('Clipboard copy unavailable:', err);
-        setCopyStatusMessage('Unable to copy automatically. Please use Print instead.');
-      });
+    copyPlan(activeChallenge);
   };
 
   const handlePrint = () => {

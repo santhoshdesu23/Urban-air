@@ -22,6 +22,7 @@ import IndoorAirPage, { metadata as indoorMeta } from '@/app/indoor-air/page';
 import SustainableChoicesPage, { metadata as sustainMeta } from '@/app/sustainable-choices/page';
 import { DEFAULT_PLANNER_PROFILE, generateDailyPlan } from '@/lib/planner/generator';
 import { AirQualityData, DailyOutlookPoint } from '@/types/air-quality';
+import { createMockAirQualityData } from '@/test/fixtures/air-quality';
 
 let mockPathname = '/';
 
@@ -29,120 +30,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
 }));
 
-const BASE_AQI_DATA: AirQualityData = {
-  location: {
-    name: 'New Delhi',
-    country: 'India',
-    latitude: 28.6139,
-    longitude: 77.209,
-    timezone: 'Asia/Kolkata',
-  },
-  timestamp: new Date().toISOString(),
-  retrievedAt: new Date().toISOString(),
-  isModelEstimate: true,
-  provider: {
-    name: 'Copernicus Atmospheric Service',
-    attribution: 'CAMS & Open-Meteo',
-    modelInfo: 'CAMS atmospheric model',
-  },
-  activeStandard: 'CPCB',
-  current: {
-    aqi: 185,
-    category: 'Moderate',
-    colorHex: '#b45309',
-    badgeVariant: 'moderate',
-    dominantPollutant: 'PM2.5',
-    healthImplication: 'Breathing discomfort to sensitive people.',
-    cautiousAdvisory: 'Reduce prolonged outdoor exertion.',
-    isSufficientData: true,
-    dataStatus: 'available',
-    pollutants: {
-      'PM2.5': {
-        code: 'PM2.5',
-        name: 'PM2.5',
-        value: 85,
-        unit: 'µg/m³',
-        subIndex: 185,
-        safeLimit: 60,
-        standardName: 'CPCB',
-        isAvailable: true,
-      },
-      PM10: {
-        code: 'PM10',
-        name: 'PM10',
-        value: 140,
-        unit: 'µg/m³',
-        subIndex: 127,
-        safeLimit: 100,
-        standardName: 'CPCB',
-        isAvailable: true,
-      },
-      NO2: {
-        code: 'NO2',
-        name: 'NO2',
-        value: 40,
-        unit: 'µg/m³',
-        subIndex: 50,
-        safeLimit: 80,
-        standardName: 'CPCB',
-        isAvailable: true,
-      },
-      SO2: {
-        code: 'SO2',
-        name: 'SO2',
-        value: 12,
-        unit: 'µg/m³',
-        subIndex: 15,
-        safeLimit: 80,
-        standardName: 'CPCB',
-        isAvailable: true,
-      },
-      CO: {
-        code: 'CO',
-        name: 'CO',
-        value: 1.1,
-        unit: 'mg/m³',
-        subIndex: 55,
-        safeLimit: 2.0,
-        standardName: 'CPCB',
-        isAvailable: true,
-      },
-      O3: {
-        code: 'O3',
-        name: 'Ozone',
-        value: 48,
-        unit: 'µg/m³',
-        subIndex: 48,
-        safeLimit: 100,
-        standardName: 'CPCB',
-        isAvailable: true,
-      },
-    },
-    standardBreakdown: {
-      cpcb: { aqi: 185, category: 'Moderate', isSufficientData: true },
-      usEpa: { aqi: 166, category: 'Unhealthy', isAvailable: true },
-      european: { aqi: 4, category: 'Poor', isAvailable: true },
-    },
-  },
-  forecast: {
-    hourly: [],
-    daily: [],
-    bestOutdoorWindow: {
-      start: '13:00',
-      end: '15:00',
-      aqi: 110,
-      recommendation: 'Best window today.',
-    },
-    highestRiskPeriod: {
-      start: '07:00',
-      end: '09:00',
-      aqi: 240,
-      pollutant: 'PM2.5',
-      warning: 'Morning peak.',
-    },
-  },
-  summaryText: 'Air quality in New Delhi is Moderate.',
-};
+const BASE_AQI_DATA: AirQualityData = createMockAirQualityData();
 
 function createJsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -421,7 +309,6 @@ describe('Accessibility Fixes & Dialog Isolation (A-1 to A-8, T-7)', () => {
     render(
       <RoutineTimeline
         plan={plan}
-        profile={DEFAULT_PLANNER_PROFILE}
         onToggleComplete={vi.fn()}
         onToggleSkip={vi.fn()}
         onOpenProfile={vi.fn()}
@@ -584,6 +471,33 @@ describe('DailyOutlook & AppProvider Coverage (T-1, A-4, T-7)', () => {
   });
 });
 
+function createUnmountAbortFetchMock() {
+  let compareSignal: AbortSignal | undefined;
+  let assistantSignal: AbortSignal | undefined;
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    if (url.includes('/api/air-quality') && url.includes('lat=19.076')) {
+      compareSignal = init?.signal ?? undefined;
+      return new Promise<Response>(() => {});
+    }
+    if (url.includes('/api/assistant')) {
+      assistantSignal = init?.signal ?? undefined;
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+      });
+    }
+    return Promise.resolve(createJsonResponse(BASE_AQI_DATA));
+  });
+
+  return {
+    getCompareSignal: () => compareSignal,
+    getAssistantSignal: () => assistantSignal,
+  };
+}
+
 describe('Interactive Feature Views, Route Pages & Automated axe-core Audits (T-8, T-9, Phase 4)', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -643,6 +557,31 @@ describe('Interactive Feature Views, Route Pages & Automated axe-core Audits (T-
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('Server error');
     });
+  });
+
+  it('aborts in-flight requests on unmount for LocationComparison and AssistantView without error alerts', async () => {
+    const { getCompareSignal, getAssistantSignal } = createUnmountAbortFetchMock();
+
+    const { unmount: unmountCompare } = render(
+      <LocationComparison currentData={BASE_AQI_DATA} activeStandard="CPCB" />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Compare Cities/i }));
+    expect(getCompareSignal()?.aborted).toBe(false);
+    unmountCompare();
+    expect(getCompareSignal()?.aborted).toBe(true);
+
+    const { unmount: unmountAssist } = render(
+      <AppProvider>
+        <AssistantView />
+      </AppProvider>
+    );
+    const input = await screen.findByRole('textbox');
+    fireEvent.change(input, { target: { value: 'Is outdoor exercise safe?' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send question/i }));
+    expect(getAssistantSignal()?.aborted).toBe(false);
+    unmountAssist();
+    expect(getAssistantSignal()?.aborted).toBe(true);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('T-8: covers IndoorView, CommunityView, SustainabilityView, and RoutineTimeline interactions', () => {
@@ -721,7 +660,6 @@ describe('Interactive Feature Views, Route Pages & Automated axe-core Audits (T-
       <RoutineTimeline
         key="routine"
         plan={plan}
-        profile={DEFAULT_PLANNER_PROFILE}
         onToggleComplete={vi.fn()}
         onToggleSkip={vi.fn()}
         onOpenProfile={vi.fn()}

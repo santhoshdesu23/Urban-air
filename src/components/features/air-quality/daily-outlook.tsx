@@ -10,7 +10,8 @@ interface DailyOutlookProps {
 }
 
 function DayOutlookCard({ day }: Readonly<{ day: DailyOutlookPoint }>) {
-  const isAvailable = day.isAvailable && day.avgAqi !== null;
+  const avgAqi = day.avgAqi;
+  const isAvailable = day.isAvailable && avgAqi !== null;
   const colorInfo = getAQIColor(day.category);
   const rangeText =
     isAvailable && day.minAqi !== null && day.maxAqi !== null
@@ -56,7 +57,7 @@ function DayOutlookCard({ day }: Readonly<{ day: DailyOutlookPoint }>) {
             className="h-full rounded-full transition-all"
             style={{
               backgroundColor: colorInfo.hex,
-              width: isAvailable ? `${Math.min(100, (day.avgAqi! / 350) * 100)}%` : '0%',
+              width: isAvailable ? `${Math.min(100, (avgAqi / 350) * 100)}%` : '0%',
             }}
           />
         </div>

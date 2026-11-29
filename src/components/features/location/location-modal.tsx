@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Search, MapPin, Navigation, X, Check, Loader2, AlertCircle } from 'lucide-react';
 import { useApp } from '@/lib/context/app-context';
 import { PRESET_LOCATIONS, PresetLocation } from '@/lib/air-quality/service';
 import { GeocodingResult } from '@/types/air-quality';
-import { useAccessibleDialog, useIsClient } from '@/hooks/use-accessible-dialog';
+import { useAccessibleDialog } from '@/hooks/use-accessible-dialog';
+import { ClientPortal } from '@/components/ui/client-portal';
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';
@@ -602,9 +602,9 @@ function LocationModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
 }
 
 export function LocationModal({ onClose }: Readonly<{ onClose: () => void }>) {
-  const isClient = useIsClient();
-  if (!isClient) {
-    return null;
-  }
-  return createPortal(<LocationModalDialog onClose={onClose} />, document.body);
+  return (
+    <ClientPortal>
+      <LocationModalDialog onClose={onClose} />
+    </ClientPortal>
+  );
 }

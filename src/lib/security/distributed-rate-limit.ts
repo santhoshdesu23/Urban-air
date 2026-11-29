@@ -225,8 +225,9 @@ export function getClientIp(request: Request | NextRequest): string | null {
 }
 
 // Module-scope state for Upstash Redis clients and rate limiters
+export type RateLimiterLike = Pick<Ratelimit, 'limit'>;
 let sharedRedisClient: Redis | null = null;
-const upstashLimiters = new Map<ProtectedEndpoint, Ratelimit>();
+const upstashLimiters = new Map<ProtectedEndpoint, RateLimiterLike>();
 const ephemeralCaches = new Map<ProtectedEndpoint, Map<string, number>>();
 
 /**
@@ -262,10 +263,10 @@ export function setSharedRedisClient(client: Redis | null): void {
  */
 export function setMockLimiter(
   endpoint: ProtectedEndpoint,
-  mockLimiter: { limit: (id: string) => Promise<unknown> } | null
+  mockLimiter: RateLimiterLike | null
 ): void {
   if (mockLimiter) {
-    upstashLimiters.set(endpoint, mockLimiter as unknown as Ratelimit);
+    upstashLimiters.set(endpoint, mockLimiter);
   } else {
     upstashLimiters.delete(endpoint);
   }
@@ -288,7 +289,7 @@ function getSharedRedisClient(): Redis | null {
 /**
  * Retrieves or lazily creates a shared Ratelimit instance for a given endpoint.
  */
-export function getUpstashLimiter(endpoint: ProtectedEndpoint): Ratelimit | null {
+export function getUpstashLimiter(endpoint: ProtectedEndpoint): RateLimiterLike | null {
   const redis = getSharedRedisClient();
   if (!redis) {
     return null;
@@ -313,6 +314,46 @@ export function getUpstashLimiter(endpoint: ProtectedEndpoint): Ratelimit | null
   }
 
   return limiter;
+}
+
+function buildRateLimitHeaders(
+  limit: number,
+  remaining: number,
+  resetMs: number,
+  retryAfterSeconds?: number
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    'X-RateLimit-Limit': String(limit),
+    'X-RateLimit-Remaining': String(Math.max(0, remaining)),
+    'X-RateLimit-Reset': String(Math.ceil(resetMs / 1000)),
+  };
+  if (retryAfterSeconds !== undefined) {
+    headers['Retry-After'] = String(retryAfterSeconds);
+  }
+  return headers;
+}
+
+function makeRateLimitedResult(params: {
+  config: EndpointLimitConfig;
+  limit: number;
+  resetMs: number;
+  retryAfterSeconds: number;
+  isDistributed: boolean;
+  reason: string;
+}): RateLimitCheckResult {
+  return {
+    success: false,
+    status: 429,
+    errorCode: 'RATE_LIMIT_EXCEEDED',
+    errorMessage: params.config.errorMessage,
+    limit: params.limit,
+    remaining: 0,
+    reset: params.resetMs,
+    retryAfterSeconds: params.retryAfterSeconds,
+    headers: buildRateLimitHeaders(params.limit, 0, params.resetMs, params.retryAfterSeconds),
+    isDistributed: params.isDistributed,
+    reason: params.reason,
+  };
 }
 
 /**
@@ -396,27 +437,15 @@ function checkLocalMemoryRateLimit(
   const resetMs = oldestTimestamp + config.windowMs;
   const retryAfterSeconds = Math.max(1, Math.ceil((resetMs - now) / 1000));
 
-  const headers: Record<string, string> = {
-    'X-RateLimit-Limit': String(config.limit),
-    'X-RateLimit-Remaining': String(remaining),
-    'X-RateLimit-Reset': String(Math.ceil(resetMs / 1000)),
-  };
-
   if (!isAllowed) {
-    headers['Retry-After'] = String(retryAfterSeconds);
-    return {
-      success: false,
-      status: 429,
-      errorCode: 'RATE_LIMIT_EXCEEDED',
-      errorMessage: config.errorMessage,
+    return makeRateLimitedResult({
+      config,
       limit: config.limit,
-      remaining: 0,
-      reset: resetMs,
+      resetMs,
       retryAfterSeconds,
-      headers,
       isDistributed: false,
       reason: 'memory_rate_limited',
-    };
+    });
   }
 
   return {
@@ -426,7 +455,7 @@ function checkLocalMemoryRateLimit(
     remaining,
     reset: resetMs,
     retryAfterSeconds: 0,
-    headers,
+    headers: buildRateLimitHeaders(config.limit, remaining, resetMs),
     isDistributed: false,
   };
 }
@@ -462,27 +491,16 @@ async function queryUpstashLimiter(
     }
 
     const retryAfterSeconds = Math.max(1, Math.ceil((response.reset - Date.now()) / 1000));
-    const headers: Record<string, string> = {
-      'X-RateLimit-Limit': String(response.limit),
-      'X-RateLimit-Remaining': String(Math.max(0, response.remaining)),
-      'X-RateLimit-Reset': String(Math.ceil(response.reset / 1000)),
-    };
 
     if (!response.success) {
-      headers['Retry-After'] = String(retryAfterSeconds);
-      return {
-        success: false,
-        status: 429,
-        errorCode: 'RATE_LIMIT_EXCEEDED',
-        errorMessage: config.errorMessage,
+      return makeRateLimitedResult({
+        config,
         limit: response.limit,
-        remaining: 0,
-        reset: response.reset,
+        resetMs: response.reset,
         retryAfterSeconds,
-        headers,
         isDistributed: true,
         reason: response.reason ?? 'rate_limited',
-      };
+      });
     }
 
     return {
@@ -492,7 +510,7 @@ async function queryUpstashLimiter(
       remaining: response.remaining,
       reset: response.reset,
       retryAfterSeconds: 0,
-      headers,
+      headers: buildRateLimitHeaders(response.limit, response.remaining, response.reset),
       isDistributed: true,
     };
   } catch (err: unknown) {

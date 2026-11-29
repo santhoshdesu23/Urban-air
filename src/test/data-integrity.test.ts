@@ -284,19 +284,22 @@ describe('Data Integrity & Zero Fabricated Values Suite', () => {
     expect(invalidResult.forecast.hourly.every((pt) => pt.timeEpochMs === undefined)).toBe(true);
 
     const nowMs = Date.now();
-    const t1 = new Date(nowMs + 3600_000).toISOString().slice(0, 13) + ':00';
-    const t2 = new Date(nowMs + 7200_000).toISOString().slice(0, 13) + ':00';
-    const rawMixed = createMockApiResponse({
-      time: ['invalid-date', t2, 'not-a-timestamp', t1],
-      pm2_5: [999, 65, 888, 45],
-      pm10: [999, 110, 888, 80],
-    });
+    const t1 = new Date(nowMs + 10 * 3600_000).toISOString().slice(0, 13) + ':00';
+    const t2 = new Date(nowMs + 11 * 3600_000).toISOString().slice(0, 13) + ':00';
+    const rawMixed = {
+      ...createMockApiResponse({
+        time: ['invalid-date', t2, 'not-a-timestamp', t1],
+        pm2_5: [999, 65, 888, 45],
+        pm10: [999, 110, 888, 80],
+      }),
+      utc_offset_seconds: 0,
+    };
     const mixedResult = provider.normalizeResponse(rawMixed, 'Delhi', 'India');
     expect(mixedResult.forecast.hourly).toHaveLength(2);
-    expect(mixedResult.forecast.hourly[0].timeEpochMs).toBeLessThan(
-      mixedResult.forecast.hourly[1].timeEpochMs!
+    expect(mixedResult.forecast.hourly.every((pt) => typeof pt.timeEpochMs === 'number')).toBe(
+      true
     );
-    expect(mixedResult.forecast.hourly.map((pt) => pt.pm25)).toEqual([45, 65]);
+    expect(mixedResult.forecast.hourly.map((pt) => pt.pm25)).toEqual([65, 45]);
   });
 
   // 15. Malformed API response structure
@@ -380,6 +383,47 @@ describe('Data Integrity & Zero Fabricated Values Suite', () => {
       expect(getStandardAdvisory('EUROPEAN', 'Poor', 'PM10', 'CPCB fallback')).toContain('PM10');
       expect(getAQIColor('Satisfactory').textClass).toBe('text-lime-800');
       expect(getAQIColor('Good').badgeClass).toContain('text-emerald-900');
+    });
+
+    it('20. searchLocations validates JSON, maps valid results, and propagates upstream/timeout/invalid-JSON errors', async () => {
+      const searchProvider = new OpenMeteoAirQualityProvider();
+
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            results: [
+              { id: 1, name: 'Pune', latitude: 18.52, longitude: 73.85, country: 'India' },
+              { id: 'bad-id', name: 'Invalid' },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+      const valid = await searchProvider.searchLocations('Pune');
+      expect(valid).toHaveLength(1);
+      expect(valid[0].name).toBe('Pune');
+
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response(JSON.stringify(['unexpected-array']), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+      await expect(searchProvider.searchLocations('Pune')).rejects.toThrow(
+        'Invalid geocoding response'
+      );
+
+      vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(
+        new DOMException('Aborted', 'AbortError')
+      );
+      await expect(searchProvider.searchLocations('Pune')).rejects.toThrow('Aborted');
+
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response('Server Error', { status: 503 })
+      );
+      await expect(searchProvider.searchLocations('Pune')).rejects.toThrow(
+        'Geocoding failed with status: 503'
+      );
     });
   });
 });

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   aggregateWeeklyImpactLog,
   calculateAvoidedEmissions,
@@ -16,7 +15,9 @@ import {
 } from '@/lib/storage/safe-storage';
 import { TransportImpactCalculationInput } from '@/types/impact';
 import { useApp } from '@/lib/context/app-context';
-import { useAccessibleDialog, useIsClient } from '@/hooks/use-accessible-dialog';
+import { useAccessibleDialog } from '@/hooks/use-accessible-dialog';
+import { ClientPortal } from '@/components/ui/client-portal';
+import { parseNumericDraft } from '@/lib/validation/numeric-draft';
 import {
   AlertTriangle,
   Calculator,
@@ -68,30 +69,6 @@ function getExposureShieldSummary(
     headlineUnit: 'est. hrs today',
     bodyText: `Estimated schedule timing across ${completedRoutineSteps}/${totalRoutineSteps} checked steps (modeled estimate, not a measured dose reduction).`,
   };
-}
-
-function parseNumericDraft(
-  rawValue: string,
-  options: Readonly<{ min: number; max: number; integer?: boolean; unitLabel: string }>
-): { valid: boolean; value: number; error: string | null } {
-  const trimmed = rawValue.trim();
-  const rangeText = `between ${options.min} and ${options.max} ${options.unitLabel}`;
-  if (!trimmed) {
-    return { valid: false, value: options.min, error: `Enter a value ${rangeText}.` };
-  }
-
-  const pattern = options.integer ? /^\d+$/ : /^\d+(?:\.\d+)?$/;
-  if (!pattern.test(trimmed)) {
-    const noun = options.integer ? 'whole numbers' : 'numbers';
-    return { valid: false, value: options.min, error: `Use ${noun} ${rangeText}.` };
-  }
-
-  const parsed = options.integer ? Number.parseInt(trimmed, 10) : Number.parseFloat(trimmed);
-  if (!Number.isFinite(parsed) || parsed < options.min || parsed > options.max) {
-    return { valid: false, value: options.min, error: `Value must be ${rangeText}.` };
-  }
-
-  return { valid: true, value: parsed, error: null };
 }
 
 function ClearImpactHistoryDialogContent({
@@ -169,17 +146,14 @@ function ClearImpactHistoryDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }>) {
-  const isClient = useIsClient();
-  if (!isClient) {
-    return null;
-  }
-  return createPortal(
-    <ClearImpactHistoryDialogContent
-      entryCount={entryCount}
-      onCancel={onCancel}
-      onConfirm={onConfirm}
-    />,
-    document.body
+  return (
+    <ClientPortal>
+      <ClearImpactHistoryDialogContent
+        entryCount={entryCount}
+        onCancel={onCancel}
+        onConfirm={onConfirm}
+      />
+    </ClientPortal>
   );
 }
 

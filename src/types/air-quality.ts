@@ -16,8 +16,6 @@ export type AQICategoryEuropean =
 
 export type DominantPollutant = 'PM2.5' | 'PM10' | 'NO2' | 'SO2' | 'CO' | 'O3';
 
-export type AirQualityDataSourceType = 'measured_station' | 'model_estimate';
-
 export type CamsDomain = 'cams_global' | 'cams_europe' | 'other';
 export type PrimaryCamsDomain = Exclude<CamsDomain, 'other'>;
 export type AirQualityDataStatus = 'available' | 'insufficient_data' | 'unavailable' | 'stale';

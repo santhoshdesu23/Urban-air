@@ -202,14 +202,65 @@ function useStickyHeaderScrollOffset(headerRef: React.RefObject<HTMLElement | nu
     const observer =
       typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncHeaderOffset);
     observer?.observe(headerEl);
-    window.addEventListener('resize', syncHeaderOffset);
+    globalThis.addEventListener('resize', syncHeaderOffset);
 
     return () => {
       observer?.disconnect();
-      window.removeEventListener('resize', syncHeaderOffset);
+      globalThis.removeEventListener('resize', syncHeaderOffset);
       document.documentElement.style.removeProperty('--header-sticky-height');
     };
   }, [headerRef]);
+}
+
+function useHeaderRefreshAnnouncement(params: {
+  locationName: string;
+  isLoadingAqi: boolean;
+  aqiError: string | null;
+  refreshAqi: () => Promise<void>;
+}) {
+  const { locationName, isLoadingAqi, aqiError, refreshAqi } = params;
+  const [refreshAnnouncement, setRefreshAnnouncement] = useState('');
+  const pendingManualRefreshRef = useRef(false);
+
+  useEffect(() => {
+    if (!pendingManualRefreshRef.current || isLoadingAqi) {
+      return;
+    }
+    pendingManualRefreshRef.current = false;
+    setRefreshAnnouncement(
+      aqiError
+        ? `Unable to refresh air quality data for ${locationName}.`
+        : `Air quality data updated for ${locationName}.`
+    );
+  }, [aqiError, locationName, isLoadingAqi]);
+
+  const handleManualRefresh = () => {
+    pendingManualRefreshRef.current = true;
+    setRefreshAnnouncement(`Refreshing air quality data for ${locationName}...`);
+    void refreshAqi();
+  };
+
+  return { refreshAnnouncement, handleManualRefresh };
+}
+
+function useMobileMenuEscape(
+  isMobileMenuOpen: boolean,
+  onClose: () => void,
+  toggleRef: React.RefObject<HTMLButtonElement | null>
+): void {
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      onClose();
+      toggleRef.current?.focus();
+    };
+
+    globalThis.addEventListener('keydown', handleKeyDown);
+    return () => globalThis.removeEventListener('keydown', handleKeyDown);
+  }, [isMobileMenuOpen, onClose, toggleRef]);
 }
 
 export function Header() {
@@ -219,8 +270,6 @@ export function Header() {
 
   const [locationModalPathname, setLocationModalPathname] = useState<string | null>(null);
   const [mobileMenuPathname, setMobileMenuPathname] = useState<string | null>(null);
-  const [refreshAnnouncement, setRefreshAnnouncement] = useState('');
-  const pendingManualRefreshRef = useRef(false);
   const mobileMenuToggleRef = useRef<HTMLButtonElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
 
@@ -228,38 +277,13 @@ export function Header() {
   const isLocationModalOpen = locationModalPathname === pathname;
 
   useStickyHeaderScrollOffset(headerRef);
-
-  useEffect(() => {
-    if (!pendingManualRefreshRef.current || isLoadingAqi) {
-      return;
-    }
-    pendingManualRefreshRef.current = false;
-    setRefreshAnnouncement(
-      aqiError
-        ? `Unable to refresh air quality data for ${currentLocation.name}.`
-        : `Air quality data updated for ${currentLocation.name}.`
-    );
-  }, [aqiError, currentLocation.name, isLoadingAqi]);
-
-  const handleManualRefresh = () => {
-    pendingManualRefreshRef.current = true;
-    setRefreshAnnouncement(`Refreshing air quality data for ${currentLocation.name}...`);
-    void refreshAqi();
-  };
-
-  useEffect(() => {
-    if (!isMobileMenuOpen) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      setMobileMenuPathname(null);
-      mobileMenuToggleRef.current?.focus();
-    };
-
-    globalThis.addEventListener('keydown', handleKeyDown);
-    return () => globalThis.removeEventListener('keydown', handleKeyDown);
-  }, [isMobileMenuOpen]);
+  const { refreshAnnouncement, handleManualRefresh } = useHeaderRefreshAnnouncement({
+    locationName: currentLocation.name,
+    isLoadingAqi,
+    aqiError,
+    refreshAqi,
+  });
+  useMobileMenuEscape(isMobileMenuOpen, () => setMobileMenuPathname(null), mobileMenuToggleRef);
 
   return (
     <header

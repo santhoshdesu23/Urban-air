@@ -124,7 +124,6 @@ export default function DashboardPage() {
 
         <RoutineTimeline
           plan={dailyPlan}
-          profile={profile}
           onToggleComplete={toggleRoutineComplete}
           onToggleSkip={toggleRoutineSkip}
           onOpenProfile={() => setIsProfileModalOpen(true)}

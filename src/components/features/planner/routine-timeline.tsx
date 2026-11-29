@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { DailyPlan, DailyRoutineItem, UserPlannerProfile } from '@/types/planner';
+import { DailyPlan, DailyRoutineItem } from '@/types/planner';
 import {
   CheckCircle,
   Circle,
@@ -16,7 +16,6 @@ import {
 
 interface RoutineTimelineProps {
   plan: DailyPlan | null;
-  profile: UserPlannerProfile;
   onToggleComplete: (id: string) => void;
   onToggleSkip: (id: string) => void;
   onOpenProfile: () => void;
@@ -182,7 +181,6 @@ function RoutineStepCard({
 
 export function RoutineTimeline({
   plan,
-  profile: _profile,
   onToggleComplete,
   onToggleSkip,
   onOpenProfile,
@@ -201,7 +199,8 @@ export function RoutineTimeline({
   }
 
   const completedCount = plan.items.filter((i) => i.completed).length;
-  const progressPercent = Math.round((completedCount / plan.items.length) * 100);
+  const progressPercent =
+    plan.items.length > 0 ? Math.round((completedCount / plan.items.length) * 100) : 0;
   const hasAvailableExposureEstimate =
     plan.aqiAtGeneration !== null &&
     plan.exposureHoursAvoided !== null &&

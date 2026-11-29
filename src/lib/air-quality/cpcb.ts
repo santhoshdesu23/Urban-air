@@ -1,4 +1,8 @@
-import { AQICategoryCPCB, DominantPollutant } from '@/types/air-quality';
+import type {
+  AQICategoryCPCB,
+  AveragedPollutantResult,
+  DominantPollutant,
+} from '@/types/air-quality';
 
 export interface CPCBBreakpoint {
   cLow: number;
@@ -357,22 +361,7 @@ export function calculateRollingAverage(
   );
 }
 
-export interface AveragedPollutantResult {
-  pollutant: DominantPollutant;
-  value?: number | null;
-  averagedValue: number | null;
-  averagingPeriodHours: number;
-  validHoursCount: number;
-  nativeModelSampleCount?: number;
-  interpolatedSampleCount?: number;
-  coverageDurationHours?: number;
-  isStationObservation?: boolean;
-  requiredMinHours: number;
-  coverageRatio: number;
-  isSufficientCoverage: boolean;
-  windowStart: string | null;
-  windowEnd: string | null;
-}
+export type { AveragedPollutantResult } from '@/types/air-quality';
 
 export function calculatePollutantAverageFromPrepared(
   prepared: PreparedHourlyPoint[],

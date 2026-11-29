@@ -10,8 +10,11 @@ import {
 } from '@/lib/validation/api-schemas';
 import { apiErrorResponse, safeParseJsonBody } from '@/lib/validation/api-response';
 import { getTimeoutSettings } from '@/lib/assistant/timeout-config';
-import { enforceRateLimit } from '@/lib/security/distributed-rate-limit';
-import { applyCorsHeaders, enforceCorsOrigin, handleCorsPreflight } from '@/lib/security/cors';
+import {
+  handleProtectedPreflight,
+  methodNotAllowedResponse,
+  withApiGuard,
+} from '@/lib/security/api-guard';
 import {
   getProviderCandidates,
   createModelInstance,
@@ -435,82 +438,66 @@ async function executeProviderWaterfall(params: WaterfallParams): Promise<Waterf
 // -----------------------------------------------------------------------------
 
 export async function POST(request: NextRequest) {
-  const corsError = enforceCorsOrigin(request);
-  if (corsError) {
-    return corsError;
-  }
+  return withApiGuard(
+    request,
+    {
+      endpoint: 'assistant',
+      onError: (err) => {
+        console.error('Assistant API error:', err);
+        return apiErrorResponse(
+          'An unexpected error occurred while processing your question.',
+          'INTERNAL_SERVER_ERROR',
+          500
+        );
+      },
+    },
+    async (rateLimitHeaders) => {
+      // Check if request is already cancelled before starting processing
+      if (request.signal?.aborted) {
+        return createAbortedResponse();
+      }
 
-  try {
-    // 1. Distributed rate limiting check (Upstash Redis sliding window)
-    const { errorResponse: rateLimitError, result: rateLimitResult } = await enforceRateLimit(
-      request,
-      'assistant'
-    );
-    if (rateLimitError) {
-      return applyCorsHeaders(rateLimitError, request);
+      // 2. Validate input schema strictly
+      const parseResult = await safeParseJsonBody(request, assistantRequestSchema);
+      if (!parseResult.success) {
+        return parseResult.response;
+      }
+
+      // 3. Establish authoritative environmental data server-side
+      const context = await resolveAuthoritativeContext(parseResult.data);
+      const systemPrompt = buildSystemPrompt();
+      const userPrompt = buildUserPrompt(context);
+
+      // 4. Execute AI waterfall across provider candidates
+      const candidates = getProviderCandidates();
+      const waterfallResult = await executeProviderWaterfall({
+        candidates,
+        systemPrompt,
+        userPrompt,
+        clientSignal: request.signal,
+      });
+
+      if (waterfallResult.status === 'aborted') {
+        return createAbortedResponse();
+      }
+
+      if (waterfallResult.status === 'success') {
+        return createSuccessResponse(waterfallResult, rateLimitHeaders);
+      }
+
+      // Check if client cancelled before deterministic fallback
+      if (request.signal?.aborted) {
+        return createAbortedResponse();
+      }
+
+      // 5. Safe Deterministic Environmental Reasoning Engine Fallback
+      return createDeterministicResponse(context.effectiveReq, rateLimitHeaders);
     }
-
-    // Check if request is already cancelled before starting processing
-    if (request.signal?.aborted) {
-      return applyCorsHeaders(createAbortedResponse(), request);
-    }
-
-    // 2. Validate input schema strictly
-    const parseResult = await safeParseJsonBody(request, assistantRequestSchema);
-    if (!parseResult.success) {
-      return applyCorsHeaders(parseResult.response, request);
-    }
-
-    // 3. Establish authoritative environmental data server-side
-    const context = await resolveAuthoritativeContext(parseResult.data);
-    const systemPrompt = buildSystemPrompt();
-    const userPrompt = buildUserPrompt(context);
-
-    // 4. Execute AI waterfall across provider candidates
-    const candidates = getProviderCandidates();
-    const waterfallResult = await executeProviderWaterfall({
-      candidates,
-      systemPrompt,
-      userPrompt,
-      clientSignal: request.signal,
-    });
-
-    if (waterfallResult.status === 'aborted') {
-      return applyCorsHeaders(createAbortedResponse(), request);
-    }
-
-    if (waterfallResult.status === 'success') {
-      return applyCorsHeaders(
-        createSuccessResponse(waterfallResult, rateLimitResult.headers),
-        request
-      );
-    }
-
-    // Check if client cancelled before deterministic fallback
-    if (request.signal?.aborted) {
-      return applyCorsHeaders(createAbortedResponse(), request);
-    }
-
-    // 5. Safe Deterministic Environmental Reasoning Engine Fallback
-    return applyCorsHeaders(
-      createDeterministicResponse(context.effectiveReq, rateLimitResult.headers),
-      request
-    );
-  } catch (err: unknown) {
-    console.error('Assistant API error:', err);
-    return applyCorsHeaders(
-      apiErrorResponse(
-        'An unexpected error occurred while processing your question.',
-        'INTERNAL_SERVER_ERROR',
-        500
-      ),
-      request
-    );
-  }
+  );
 }
 
 export function OPTIONS(request: NextRequest) {
-  return handleCorsPreflight(request, ['POST']);
+  return handleProtectedPreflight(request, ['POST']);
 }
 
 // -----------------------------------------------------------------------------
@@ -518,13 +505,13 @@ export function OPTIONS(request: NextRequest) {
 // -----------------------------------------------------------------------------
 
 export function GET() {
-  return apiErrorResponse('Method not allowed', 'METHOD_NOT_ALLOWED', 405);
+  return methodNotAllowedResponse();
 }
 
 export function PUT() {
-  return apiErrorResponse('Method not allowed', 'METHOD_NOT_ALLOWED', 405);
+  return methodNotAllowedResponse();
 }
 
 export function DELETE() {
-  return apiErrorResponse('Method not allowed', 'METHOD_NOT_ALLOWED', 405);
+  return methodNotAllowedResponse();
 }
