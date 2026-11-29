@@ -129,19 +129,19 @@ export function getPersonalExposureExplanation(
   if (
     averageAqi === null ||
     averageAqi === undefined ||
-    isNaN(averageAqi) ||
+    Number.isNaN(averageAqi) ||
     averageAqi <= 0 ||
     hoursAvoided === null ||
     hoursAvoided === undefined ||
-    isNaN(hoursAvoided) ||
+    Number.isNaN(hoursAvoided) ||
     hoursAvoided <= 0
   ) {
     return {
       headline: 'Personal exposure shield calculation unavailable',
       explanation:
-        'Air-quality observations or routine completion data are currently unavailable. Personal exposure mitigation calculations require verified atmospheric measurements.',
+        'Modeled air-quality data or completed routine data are currently unavailable. Estimated exposure timing requires valid ambient AQI data.',
       cautiousCaveat:
-        'Personal exposure estimates require verified ambient air quality measurements and completed routine schedules.',
+        'Personal exposure estimates require valid ambient air quality data and completed routine schedules.',
       isAvailable: false,
     };
   }
@@ -150,19 +150,114 @@ export function getPersonalExposureExplanation(
 
   if (averageAqi > 250) {
     return {
-      headline: `${roundedHours} hours shielded from severe ambient pollution`,
-      explanation: `By rescheduling outdoor cardio and transit during peak smog hours, you successfully reduced your estimated duration in high-concentration particulate air by approximately ${roundedHours} hours today.`,
+      headline: `Estimated ~${roundedHours} hours shielded from severe ambient pollution`,
+      explanation: `Rescheduling outdoor cardio and transit away from modeled peak smog hours represents an estimated ~${roundedHours} hours of lower-exposure timing if followed.`,
       cautiousCaveat:
-        'This calculation reflects duration of exposure mitigation; it does not constitute clinical medical diagnosis or personal health evaluation.',
+        'This calculation is a modeled schedule duration estimate; it does not constitute clinical medical diagnosis or a directly measured personal pollution dose reduction.',
       isAvailable: true,
     };
   }
 
   return {
-    headline: `${roundedHours} hours of optimized exposure timing`,
-    explanation: `By syncing workouts and travel with cleaner midday forecast windows, you maintained physical activities while reducing peak soot intake.`,
+    headline: `Estimated ~${roundedHours} hours of optimized exposure timing`,
+    explanation: `Syncing workouts and travel with comparatively lower modeled pollution windows provides an estimated ~${roundedHours} hours of improved exposure timing if followed.`,
     cautiousCaveat:
-      'Individual respiratory responses vary based on existing sensitivity, ambient humidity, and mask fit.',
+      'Individual respiratory responses vary based on existing sensitivity, ambient humidity, and mask fit. Not a directly measured dose reduction.',
     isAvailable: true,
   };
+}
+
+export interface ImpactLogEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  baselineMode: TransportImpactCalculationInput['baselineMode'];
+  alternativeMode: TransportImpactCalculationInput['alternativeMode'];
+  distanceKm: number;
+  tripsCount: number;
+  avoidedKgCO2e: number;
+  exposureHoursAvoided: number;
+  locationName: string;
+}
+
+export interface DailyImpactSummaryRow {
+  date: string;
+  day: string;
+  co2e: number;
+  exposure: number;
+  entriesCount: number;
+}
+
+export function getLocalDateKey(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function createImpactLogEntry(
+  input: TransportImpactCalculationInput,
+  exposureHoursAvoided: number | null,
+  locationName: string,
+  date: Date = new Date()
+): ImpactLogEntry {
+  const result = calculateAvoidedEmissions(input);
+  const cleanExposure =
+    exposureHoursAvoided !== null &&
+    !Number.isNaN(exposureHoursAvoided) &&
+    Number.isFinite(exposureHoursAvoided) &&
+    exposureHoursAvoided > 0
+      ? Number(exposureHoursAvoided.toFixed(1))
+      : 0;
+
+  return {
+    id: `imp-${date.getTime()}`,
+    date: getLocalDateKey(date),
+    baselineMode: input.baselineMode,
+    alternativeMode: input.alternativeMode,
+    distanceKm: Math.max(0, input.distanceKm),
+    tripsCount: Math.max(1, Math.round(input.tripsCount)),
+    avoidedKgCO2e: result.avoidedKgCO2e,
+    exposureHoursAvoided: cleanExposure,
+    locationName,
+  };
+}
+
+/**
+ * Aggregates real user-logged entries over the trailing 7 local calendar days.
+ * Never fabricates mock baseline readings for unlogged days.
+ */
+export function aggregateWeeklyImpactLog(
+  entries: ImpactLogEntry[],
+  referenceDate: Date = new Date()
+): DailyImpactSummaryRow[] {
+  const weekdayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
+  const dayMap = new Map<string, DailyImpactSummaryRow>();
+  const orderedKeys: string[] = [];
+
+  for (let offset = 6; offset >= 0; offset--) {
+    const d = new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth(),
+      referenceDate.getDate() - offset
+    );
+    const key = getLocalDateKey(d);
+    orderedKeys.push(key);
+    dayMap.set(key, {
+      date: key,
+      day: weekdayFormatter.format(d),
+      co2e: 0,
+      exposure: 0,
+      entriesCount: 0,
+    });
+  }
+
+  for (const entry of entries) {
+    const bucket = dayMap.get(entry.date);
+    if (!bucket) continue;
+    bucket.co2e = Number((bucket.co2e + entry.avoidedKgCO2e).toFixed(2));
+    bucket.exposure = Number((bucket.exposure + entry.exposureHoursAvoided).toFixed(1));
+    bucket.entriesCount += 1;
+  }
+
+  return orderedKeys.map((k) => dayMap.get(k)!);
 }

@@ -152,17 +152,190 @@ export interface RollingAverageResult {
   windowEnd: string | null;
 }
 
+export interface PreparedHourlyPoint {
+  epoch: number;
+  value: number | null;
+  isNativeModelStep?: boolean;
+}
+
+function parseValidHourlyPoint(r: HourlyDataPoint): PreparedHourlyPoint | null {
+  if (r.timestamp === null || r.timestamp === undefined) return null;
+  const epoch = typeof r.timestamp === 'number' ? r.timestamp : new Date(r.timestamp).getTime();
+  if (Number.isNaN(epoch) || !Number.isFinite(epoch)) return null;
+
+  const val = r.value;
+  const cleanVal =
+    typeof val === 'number' && !Number.isNaN(val) && Number.isFinite(val) && val >= 0 ? val : null;
+
+  return { epoch, value: cleanVal, isNativeModelStep: r.isNativeModelStep };
+}
+
+function appendDedupedPoint(deduped: PreparedHourlyPoint[], pt: PreparedHourlyPoint): void {
+  const last = deduped.at(-1);
+  if (last?.epoch !== pt.epoch) {
+    deduped.push({ epoch: pt.epoch, value: pt.value, isNativeModelStep: pt.isNativeModelStep });
+    return;
+  }
+  if (pt.value !== null) {
+    last.value = pt.value;
+    if (pt.isNativeModelStep !== undefined) {
+      last.isNativeModelStep = pt.isNativeModelStep;
+    }
+  }
+}
+
+/**
+ * Parses timestamps, filters valid concentrations, sorts chronologically ascending,
+ * and deduplicates identical timestamps once so rolling windows can be sliced in O(log n).
+ */
+export function prepareHourlySeries(records: HourlyDataPoint[]): PreparedHourlyPoint[] {
+  if (!records || records.length === 0) {
+    return [];
+  }
+
+  const parsedPoints: PreparedHourlyPoint[] = [];
+  for (const r of records) {
+    const pt = parseValidHourlyPoint(r);
+    if (pt) parsedPoints.push(pt);
+  }
+
+  if (parsedPoints.length === 0) {
+    return [];
+  }
+
+  parsedPoints.sort((a, b) => a.epoch - b.epoch);
+
+  const deduped: PreparedHourlyPoint[] = [];
+  for (const pt of parsedPoints) {
+    appendDedupedPoint(deduped, pt);
+  }
+  return deduped;
+}
+
+function lowerBoundEpoch(points: PreparedHourlyPoint[], targetEpoch: number): number {
+  let lo = 0;
+  let hi = points.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (points[mid].epoch < targetEpoch) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
+function emptyRollingResult(isStationObservation: boolean): RollingAverageResult {
+  return {
+    averagedValue: null,
+    validHoursCount: 0,
+    nativeModelSampleCount: 0,
+    interpolatedSampleCount: 0,
+    coverageDurationHours: 0,
+    isStationObservation,
+    coverageRatio: 0,
+    isSufficientCoverage: false,
+    windowStart: null,
+    windowEnd: null,
+  };
+}
+
+function resolveTargetEpoch(
+  deduped: PreparedHourlyPoint[],
+  targetTimestamp?: string | number | Date
+): number {
+  const latestEpoch = deduped[deduped.length - 1].epoch;
+  if (targetTimestamp === undefined || targetTimestamp === null) {
+    return latestEpoch;
+  }
+  const targetEpoch =
+    typeof targetTimestamp === 'number' ? targetTimestamp : new Date(targetTimestamp).getTime();
+  return Number.isNaN(targetEpoch) || !Number.isFinite(targetEpoch) ? latestEpoch : targetEpoch;
+}
+
+function resolveNativeSampleCount(explicitNativeCount: number, validHoursCount: number): number {
+  if (explicitNativeCount > 0) return explicitNativeCount;
+  return validHoursCount > 0 ? Math.max(1, Math.round(validHoursCount / 3)) : 0;
+}
+
+function resolveCoverageDurationHours(
+  deduped: PreparedHourlyPoint[],
+  startIdx: number,
+  endIdx: number,
+  validHoursCount: number
+): number {
+  if (endIdx - startIdx > 1) {
+    return Number(((deduped[endIdx - 1].epoch - deduped[startIdx].epoch) / 3600000).toFixed(1));
+  }
+  return validHoursCount > 0 ? 1 : 0;
+}
+
+/**
+ * Evaluates a backward-looking rolling average over a pre-sorted, deduplicated series.
+ */
+export function calculateRollingAveragePrepared(
+  deduped: PreparedHourlyPoint[],
+  windowHours: number,
+  minHours: number,
+  targetTimestamp?: string | number | Date,
+  isStationObservation: boolean = false
+): RollingAverageResult {
+  if (deduped.length === 0 || windowHours <= 0 || minHours <= 0) {
+    return emptyRollingResult(isStationObservation);
+  }
+
+  const targetEpoch = resolveTargetEpoch(deduped, targetTimestamp);
+  const windowStartEpoch = targetEpoch - windowHours * 3600000 - 60000;
+  const windowEndEpoch = targetEpoch + 60000;
+
+  const startIdx = lowerBoundEpoch(deduped, windowStartEpoch);
+  const endIdx = lowerBoundEpoch(deduped, windowEndEpoch + 1);
+
+  let sum = 0;
+  let validHoursCount = 0;
+  let explicitNativeCount = 0;
+
+  for (let i = startIdx; i < endIdx; i++) {
+    const pt = deduped[i];
+    if (pt.value === null) continue;
+    sum += pt.value;
+    validHoursCount++;
+    if (pt.isNativeModelStep) explicitNativeCount++;
+  }
+
+  const nativeModelSampleCount = resolveNativeSampleCount(explicitNativeCount, validHoursCount);
+  const windowLength = endIdx - startIdx;
+  const coverageDurationHours = resolveCoverageDurationHours(
+    deduped,
+    startIdx,
+    endIdx,
+    validHoursCount
+  );
+  const coverageRatio = Number((validHoursCount / windowHours).toFixed(3));
+  const isSufficientCoverage = validatePollutantCoverage(validHoursCount, windowHours, minHours);
+  const averagedValue =
+    isSufficientCoverage && validHoursCount > 0 ? Number((sum / validHoursCount).toFixed(2)) : null;
+
+  return {
+    averagedValue,
+    validHoursCount,
+    nativeModelSampleCount,
+    interpolatedSampleCount: validHoursCount,
+    coverageDurationHours,
+    isStationObservation,
+    coverageRatio,
+    isSufficientCoverage,
+    windowStart:
+      windowLength > 0
+        ? new Date(deduped[startIdx].epoch).toISOString()
+        : new Date(targetEpoch - (windowHours - 1) * 3600000).toISOString(),
+    windowEnd: new Date(targetEpoch).toISOString(),
+  };
+}
+
 /**
  * Calculates a backward-looking rolling average for an hourly time series.
- *
- * Rules:
- * - Window is strictly backward-looking ending at targetTimestamp (no future data leakage).
- * - Deduplicates duplicate timestamps safely.
- * - Handles unsorted / out-of-order timestamps by sorting ascending first.
- * - Treats null, undefined, NaN, Infinity, and negative values as invalid hours without substituting zeros.
- * - Preserves legitimate 0 values.
- * - Enforces minimum valid hours criteria (e.g. 16/24 or 6/8).
- * - Distinguishes native model samples from interpolated API points and station observations.
  */
 export function calculateRollingAverage(
   records: HourlyDataPoint[],
@@ -172,148 +345,16 @@ export function calculateRollingAverage(
   isStationObservation: boolean = false
 ): RollingAverageResult {
   if (!records || records.length === 0 || windowHours <= 0 || minHours <= 0) {
-    return {
-      averagedValue: null,
-      validHoursCount: 0,
-      nativeModelSampleCount: 0,
-      interpolatedSampleCount: 0,
-      coverageDurationHours: 0,
-      isStationObservation,
-      coverageRatio: 0,
-      isSufficientCoverage: false,
-      windowStart: null,
-      windowEnd: null,
-    };
+    return emptyRollingResult(isStationObservation);
   }
-
-  // Parse and filter valid timestamps
-  const parsedPoints: { epoch: number; value: number | null; isNativeModelStep?: boolean }[] = [];
-  for (const r of records) {
-    if (r.timestamp === null || r.timestamp === undefined) continue;
-    const epoch = new Date(r.timestamp).getTime();
-    if (isNaN(epoch)) continue;
-
-    const val = r.value;
-    const cleanVal =
-      val !== null &&
-      val !== undefined &&
-      typeof val === 'number' &&
-      !isNaN(val) &&
-      isFinite(val) &&
-      val >= 0
-        ? val
-        : null;
-
-    parsedPoints.push({ epoch, value: cleanVal, isNativeModelStep: r.isNativeModelStep });
-  }
-
-  if (parsedPoints.length === 0) {
-    return {
-      averagedValue: null,
-      validHoursCount: 0,
-      nativeModelSampleCount: 0,
-      interpolatedSampleCount: 0,
-      coverageDurationHours: 0,
-      isStationObservation,
-      coverageRatio: 0,
-      isSufficientCoverage: false,
-      windowStart: null,
-      windowEnd: null,
-    };
-  }
-
-  // Sort ascending by time
-  parsedPoints.sort((a, b) => a.epoch - b.epoch);
-
-  // Deduplicate identical timestamps (keep latest non-null value)
-  const deduped: { epoch: number; value: number | null; isNativeModelStep?: boolean }[] = [];
-  for (const pt of parsedPoints) {
-    const last = deduped[deduped.length - 1];
-    if (last && last.epoch === pt.epoch) {
-      if (pt.value !== null) {
-        last.value = pt.value;
-        if (pt.isNativeModelStep !== undefined) last.isNativeModelStep = pt.isNativeModelStep;
-      }
-    } else {
-      deduped.push({ epoch: pt.epoch, value: pt.value, isNativeModelStep: pt.isNativeModelStep });
-    }
-  }
-
-  // Determine target timestamp (defaults to latest timestamp in dataset)
-  let targetEpoch: number;
-  if (targetTimestamp !== undefined && targetTimestamp !== null) {
-    targetEpoch = new Date(targetTimestamp).getTime();
-    if (isNaN(targetEpoch)) {
-      targetEpoch = deduped[deduped.length - 1].epoch;
-    }
-  } else {
-    targetEpoch = deduped[deduped.length - 1].epoch;
-  }
-
-  // Backward window of windowHours ending at targetEpoch
-  // Temporal span covers up to windowHours before targetEpoch
-  // 60-second tolerance accounts for minor clock skew or interval variance
-  const windowStartEpoch = targetEpoch - windowHours * 3600000 - 60000;
-  const windowEndEpoch = targetEpoch + 60000;
-
-  const windowPoints = deduped.filter(
-    (pt) => pt.epoch >= windowStartEpoch && pt.epoch <= windowEndEpoch
+  const deduped = prepareHourlySeries(records);
+  return calculateRollingAveragePrepared(
+    deduped,
+    windowHours,
+    minHours,
+    targetTimestamp,
+    isStationObservation
   );
-
-  let sum = 0;
-  let validHoursCount = 0;
-  let explicitNativeCount = 0;
-
-  for (const pt of windowPoints) {
-    if (pt.value !== null) {
-      sum += pt.value;
-      validHoursCount++;
-      if (pt.isNativeModelStep) {
-        explicitNativeCount++;
-      }
-    }
-  }
-
-  const nativeModelSampleCount =
-    explicitNativeCount > 0
-      ? explicitNativeCount
-      : validHoursCount > 0
-        ? Math.max(1, Math.round(validHoursCount / 3))
-        : 0;
-
-  const interpolatedSampleCount = validHoursCount;
-  const coverageDurationHours =
-    windowPoints.length > 1
-      ? Number(
-          ((windowPoints[windowPoints.length - 1].epoch - windowPoints[0].epoch) / 3600000).toFixed(
-            1
-          )
-        )
-      : validHoursCount > 0
-        ? 1
-        : 0;
-
-  const coverageRatio = Number((validHoursCount / windowHours).toFixed(3));
-  const isSufficientCoverage = validatePollutantCoverage(validHoursCount, windowHours, minHours);
-
-  const averagedValue =
-    isSufficientCoverage && validHoursCount > 0 ? Number((sum / validHoursCount).toFixed(2)) : null;
-
-  return {
-    averagedValue,
-    validHoursCount,
-    nativeModelSampleCount,
-    interpolatedSampleCount,
-    coverageDurationHours,
-    isStationObservation,
-    coverageRatio,
-    isSufficientCoverage,
-    windowStart:
-      windowPoints.length > 0
-        ? new Date(windowPoints[0].epoch).toISOString()
-        : new Date(targetEpoch - (windowHours - 1) * 3600000).toISOString(),
-    windowEnd: new Date(targetEpoch).toISOString(),
-  };
 }
 
 export interface AveragedPollutantResult {
@@ -333,19 +374,16 @@ export interface AveragedPollutantResult {
   windowEnd: string | null;
 }
 
-/**
- * Calculates a pollutant's rolling average using its official CPCB averaging period and threshold.
- */
-export function calculatePollutantAverage(
-  records: HourlyDataPoint[],
+export function calculatePollutantAverageFromPrepared(
+  prepared: PreparedHourlyPoint[],
   pollutant: DominantPollutant,
   targetTimestamp?: string | number | Date,
   isStationObservation: boolean = false
 ): AveragedPollutantResult {
   const windowHours = getRequiredAveragingPeriod(pollutant);
   const minHours = getRequiredMinHours(pollutant);
-  const result = calculateRollingAverage(
-    records,
+  const result = calculateRollingAveragePrepared(
+    prepared,
     windowHours,
     minHours,
     targetTimestamp,
@@ -370,6 +408,24 @@ export function calculatePollutantAverage(
 }
 
 /**
+ * Calculates a pollutant's rolling average using its official CPCB averaging period and threshold.
+ */
+export function calculatePollutantAverage(
+  records: HourlyDataPoint[],
+  pollutant: DominantPollutant,
+  targetTimestamp?: string | number | Date,
+  isStationObservation: boolean = false
+): AveragedPollutantResult {
+  const prepared = prepareHourlySeries(records);
+  return calculatePollutantAverageFromPrepared(
+    prepared,
+    pollutant,
+    targetTimestamp,
+    isStationObservation
+  );
+}
+
+/**
  * Calculates a single pollutant's CPCB Sub-Index via official linear interpolation formula.
  *
  * Formula:
@@ -385,8 +441,8 @@ export function calculateCPCBSubIndex(
   if (
     concentration === null ||
     concentration === undefined ||
-    isNaN(concentration) ||
-    !isFinite(concentration) ||
+    Number.isNaN(concentration) ||
+    !Number.isFinite(concentration) ||
     concentration < 0
   ) {
     return null;
@@ -433,7 +489,7 @@ export function calculateCPCBSubIndex(
 export function getCPCBCategory(
   aqi: number | null | undefined
 ): AQICategoryCPCB | 'Insufficient Data' {
-  if (aqi === null || aqi === undefined || isNaN(aqi) || !isFinite(aqi) || aqi < 0) {
+  if (aqi === null || aqi === undefined || Number.isNaN(aqi) || !Number.isFinite(aqi) || aqi < 0) {
     return 'Insufficient Data';
   }
   if (aqi <= 50) return 'Good';
@@ -474,7 +530,7 @@ export function getCPCBCautiousAdvisory(
   category: AQICategoryCPCB | 'Insufficient Data',
   dominant: DominantPollutant | null
 ): string {
-  const pollutantLabel = dominant || 'pollutant';
+  const pollutantLabel = dominant ?? 'pollutant';
   switch (category) {
     case 'Good':
       return 'Ideal conditions for outdoor walks, exercise, and natural ventilation.';
@@ -517,6 +573,26 @@ export interface CPCBOverallResult {
   averagingSummary: string;
 }
 
+function sanitizePositiveNumber(val: unknown): number | null {
+  return typeof val === 'number' && !Number.isNaN(val) && Number.isFinite(val) && val >= 0
+    ? val
+    : null;
+}
+
+function extractEligibleConcentration(input: PollutantInput): number | null {
+  if (input === null || input === undefined) {
+    return null;
+  }
+  if (typeof input === 'number') {
+    return sanitizePositiveNumber(input);
+  }
+  if (input.isSufficientCoverage === false) {
+    return null;
+  }
+  const candidate = input.averagedValue ?? input.value;
+  return sanitizePositiveNumber(candidate);
+}
+
 /**
  * Determines overall CPCB AQI and dominant pollutant following CPCB NAQI guidelines.
  *
@@ -539,44 +615,21 @@ export function calculateOverallCPCB(
 
   for (const [key, input] of Object.entries(pollutants)) {
     const code = key as DominantPollutant;
-    let concentration: number | null = null;
-    let isCoverageOk = true;
+    const concentration = extractEligibleConcentration(input);
+    const sub = concentration === null ? null : calculateCPCBSubIndex(code, concentration);
+    subIndices[code] = sub;
 
-    if (input !== null && input !== undefined) {
-      if (typeof input === 'number') {
-        concentration = !isNaN(input) && isFinite(input) && input >= 0 ? input : null;
-      } else if (typeof input === 'object') {
-        if (input.isSufficientCoverage === false) {
-          isCoverageOk = false;
-        }
-        const candidate =
-          'averagedValue' in input && input.averagedValue !== undefined
-            ? input.averagedValue
-            : 'value' in input
-              ? input.value
-              : null;
-        if (candidate !== null && candidate !== undefined && typeof candidate === 'number') {
-          concentration =
-            !isNaN(candidate) && isFinite(candidate) && candidate >= 0 ? candidate : null;
-        }
-      }
+    if (sub === null) {
+      continue;
     }
 
-    if (isCoverageOk && concentration !== null) {
-      const sub = calculateCPCBSubIndex(code, concentration);
-      subIndices[code] = sub;
-      if (sub !== null) {
-        eligiblePollutantCount++;
-        if (code === 'PM2.5' || code === 'PM10') {
-          hasParticulate = true;
-        }
-        if (dominant === null || sub > maxIndex) {
-          maxIndex = sub;
-          dominant = code;
-        }
-      }
-    } else {
-      subIndices[code] = null;
+    eligiblePollutantCount++;
+    if (code === 'PM2.5' || code === 'PM10') {
+      hasParticulate = true;
+    }
+    if (dominant === null || sub > maxIndex) {
+      maxIndex = sub;
+      dominant = code;
     }
   }
 

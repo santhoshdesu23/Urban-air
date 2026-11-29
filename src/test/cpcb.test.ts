@@ -17,7 +17,22 @@ import {
   HourlyDataPoint,
 } from '@/lib/air-quality/cpcb';
 
-describe('CPCB National Air Quality Index (NAQI) Comprehensive Engine', () => {
+function buildHourlyReadings(
+  hoursCount: number,
+  endEpochMs: number,
+  valueOrFn: number | ((hoursAgo: number) => number | null)
+): HourlyDataPoint[] {
+  const records: HourlyDataPoint[] = [];
+  for (let i = hoursCount - 1; i >= 0; i--) {
+    records.push({
+      timestamp: new Date(endEpochMs - i * 3600000).toISOString(),
+      value: typeof valueOrFn === 'function' ? valueOrFn(i) : valueOrFn,
+    });
+  }
+  return records;
+}
+
+describe('CPCB NAQI — Category Boundaries & Breakpoint Interpolation', () => {
   // --------------------------------------------------------------------------
   // 1. CATEGORY BOUNDARY TESTS
   // --------------------------------------------------------------------------
@@ -157,7 +172,9 @@ describe('CPCB National Air Quality Index (NAQI) Comprehensive Engine', () => {
     expect(calculateCPCBSubIndex('PM2.5', null)).toBeNull();
     expect(calculateCPCBSubIndex('PM2.5', undefined)).toBeNull();
   });
+});
 
+describe('CPCB NAQI — Averaging Windows & Rolling Engine', () => {
   // --------------------------------------------------------------------------
   // 3. AVERAGING PERIODS & DATA SUFFICIENCY RULES
   // --------------------------------------------------------------------------
@@ -196,15 +213,8 @@ describe('CPCB National Air Quality Index (NAQI) Comprehensive Engine', () => {
   // 4. ROLLING AVERAGE ENGINE
   // --------------------------------------------------------------------------
   it('16. calculates 24-hr rolling average when 24 hours of valid observations are provided', () => {
-    const records: HourlyDataPoint[] = [];
     const baseTime = new Date('2026-01-02T12:00:00Z').getTime();
-
-    for (let i = 23; i >= 0; i--) {
-      records.push({
-        timestamp: new Date(baseTime - i * 3600000).toISOString(),
-        value: 100,
-      });
-    }
+    const records = buildHourlyReadings(24, baseTime, 100);
 
     const result = calculateRollingAverage(records, 24, 16);
     expect(result.validHoursCount).toBe(24);
@@ -213,16 +223,9 @@ describe('CPCB National Air Quality Index (NAQI) Comprehensive Engine', () => {
   });
 
   it('17. enforces 16-hour minimum for 24-hr window (returns null when < 16)', () => {
-    const records: HourlyDataPoint[] = [];
     const baseTime = new Date('2026-01-02T12:00:00Z').getTime();
-
     // Only 15 valid hours, 9 missing/null
-    for (let i = 23; i >= 0; i--) {
-      records.push({
-        timestamp: new Date(baseTime - i * 3600000).toISOString(),
-        value: i < 15 ? 80 : null,
-      });
-    }
+    const records = buildHourlyReadings(24, baseTime, (i) => (i < 15 ? 80 : null));
 
     const result = calculateRollingAverage(records, 24, 16);
     expect(result.validHoursCount).toBe(15);
@@ -231,15 +234,8 @@ describe('CPCB National Air Quality Index (NAQI) Comprehensive Engine', () => {
   });
 
   it('18. calculates 8-hr rolling average for CO/O3 correctly', () => {
-    const records: HourlyDataPoint[] = [];
     const baseTime = new Date('2026-01-02T12:00:00Z').getTime();
-
-    for (let i = 7; i >= 0; i--) {
-      records.push({
-        timestamp: new Date(baseTime - i * 3600000).toISOString(),
-        value: 2.0,
-      });
-    }
+    const records = buildHourlyReadings(8, baseTime, 2.0);
 
     const result = calculateRollingAverage(records, 8, 6);
     expect(result.validHoursCount).toBe(8);
@@ -248,16 +244,9 @@ describe('CPCB National Air Quality Index (NAQI) Comprehensive Engine', () => {
   });
 
   it('19. enforces 6-hour minimum for 8-hr window', () => {
-    const records: HourlyDataPoint[] = [];
     const baseTime = new Date('2026-01-02T12:00:00Z').getTime();
-
     // 5 valid hours, 3 missing
-    for (let i = 7; i >= 0; i--) {
-      records.push({
-        timestamp: new Date(baseTime - i * 3600000).toISOString(),
-        value: i < 5 ? 30 : null,
-      });
-    }
+    const records = buildHourlyReadings(8, baseTime, (i) => (i < 5 ? 30 : null));
 
     const result = calculateRollingAverage(records, 8, 6);
     expect(result.validHoursCount).toBe(5);
@@ -313,13 +302,7 @@ describe('CPCB National Air Quality Index (NAQI) Comprehensive Engine', () => {
 
   it('23. calculatePollutantAverage wires the correct pollutant window and minimums', () => {
     const baseTime = new Date('2026-01-02T12:00:00Z').getTime();
-    const records: HourlyDataPoint[] = [];
-    for (let i = 23; i >= 0; i--) {
-      records.push({
-        timestamp: new Date(baseTime - i * 3600000).toISOString(),
-        value: 45,
-      });
-    }
+    const records = buildHourlyReadings(24, baseTime, 45);
 
     const pm25Res = calculatePollutantAverage(records, 'PM2.5');
     expect(pm25Res.averagingPeriodHours).toBe(24);
@@ -333,7 +316,9 @@ describe('CPCB National Air Quality Index (NAQI) Comprehensive Engine', () => {
     expect(coRes.averagedValue).toBe(45);
     expect(coRes.isSufficientCoverage).toBe(true);
   });
+});
 
+describe('CPCB NAQI — Overall Index, Attribution & Advisories', () => {
   // --------------------------------------------------------------------------
   // 5. OVERALL CPCB AQI & DATA SUFFICIENCY
   // --------------------------------------------------------------------------

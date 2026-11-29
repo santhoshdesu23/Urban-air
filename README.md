@@ -2,361 +2,204 @@
 
 > **"Know your air. Change your routine. Protect your surroundings."**
 
-BreatheWise is a production-quality, accessible, GenAI-powered urban atmospheric health assistant designed to help families, students, working professionals, and communities navigate severe winter smog and chronic everyday urban pollution. Rather than merely displaying raw AQI digits, BreatheWise translates real atmospheric observations into actionable, personalized, and low-emission daily routines.
+BreatheWise is a TypeScript-strict, accessibility-oriented, Vercel-serverless urban air-quality intelligence platform designed to help families, commuters, students, and local communities interpret ambient pollution data, compare regional air-quality hotspots across cities, understand which pollutants drive health risk, and adopt lower-exposure daily routines.
 
-Built exclusively for **100% serverless Vercel deployment**.
-
----
-
-## 1. Primary Problem Statement & Objectives
-
-Urban air pollution—characterized by severe winter temperature inversions, fine respirable particulate matter ($PM_{2.5}$ and $PM_{10}$), nitrogen dioxide ($NO_2$), and ground-level ozone ($O_3$)—affects billions of citizens worldwide. Traditional dashboards present static numbers without answering the user's immediate practical dilemmas:
-
-- _"Is it safe for my child to do morning sports outdoors today?"_
-- _"Should I crack open my bedroom window or keep it sealed?"_
-- _"How should I commute to minimize personal soot inhalation while reducing my own carbon footprint?"_
-- _"How can my family clean indoor air without buying expensive equipment?"_
-
-BreatheWise bridges this gap by combining **real Copernicus atmospheric dispersion modeling**, a **personalized AI daily routine generator**, an **evidence-based indoor air guide**, a **transparent avoided emissions calculator**, and an **environmental GenAI advisor**.
+Built exclusively for **100% serverless Vercel deployment** (Next.js App Router + Route Handlers + Upstash Redis).
 
 ---
 
-## 2. Core Modules & Capabilities
+## 1. Problem Statement & Target Users
 
-### Module A — Location-Aware Air Quality Dashboard
+### The Urban Air-Quality Gap
 
-- **Instant 3-Second Comprehension**: Clear visual hierarchy with bold AQI scale, category badge, and active standard identification.
-- **Strict Standard Separation**: Displays Indian CPCB NAQI (0-500 scale across 6 bands), US EPA AQI, and European EAQI independently without mixing formulas.
-- **Pollutant Breakdown Grid**: Real-time concentrations for $PM_{2.5}$, $PM_{10}$, $NO_2$, $SO_2$, $CO$, and $O_3$ with ratio bars comparing against national safe standards.
-- **Hourly Forecast & Risk Analysis**: 24-hour and 48-hour trend area charts with automated detection of the day's **Optimal Outdoor Window** and **Peak Hazard Window**.
-- **5-Day Outlook**: Daily minimum, maximum, and average AQI expectations with dominant pollutant trajectories.
-- **Geolocation & Search**: Explicit user-consented GPS geolocation detection with robust handling for permission denial, timeout, and global city autocomplete.
+Billions of urban residents encounter severe winter temperature inversions and chronic vehicular/particulate pollution, yet conventional weather apps present only a single opaque AQI digit. Users still struggle to answer urgent everyday questions:
 
-### Module B — Personalized AI Daily Routine Planner
+- _"Which city or district currently has higher pollution (a hotspot), and which pollutant is driving it?"_
+- _"When in the next 24–48 hours is outdoor pollution lowest or highest?"_
+- _"Is it better to walk beside traffic, ride an electric metro, or reschedule my workout indoors?"_
+- _"How can I clean indoor air safely on a zero-cost or modest budget without falling for marketing myths?"_
 
-- **Lifestyle & Commute Tailoring**: Customized schedules for students, corporate workers, remote workers (WFH), homemakers, and seniors across all travel modes (metro, bus, car, two-wheeler, walking, bicycle).
-- **7-Phase Daily Timeline**:
-  1. _Early Morning_: Inversion protection and safe waking habits.
-  2. _Morning Prep_: Covered cooking and kitchen exhaust protocols.
-  3. _Work/Study Commute_: Cabin recirculation, N95 platform masking, and mass transit switches.
-  4. _Afternoon Window_: Timed solar cross-ventilation flushes.
-  5. _Evening Return_: Post-transit skin and clothing soot decontamination.
-  6. _Exercise & Recreation_: Dynamic shifting between outdoor parks and indoor workouts based on ambient AQI.
-  7. _Night Sleep Sanctuary_: Purifier placement and bedroom damp-mopping routines.
-- **Adaptive Controls**: Complete/skip toggles, alternatives drawer for constrained lifestyles, and exposure hours shielded tracking.
+### Target Users
 
-### Module C — Indoor Air Quality Intelligence
-
-- **4 Scientific Categories**: HEPA filtration mechanics and CADR sizing; outdoor-aware ventilation timing; household emitter elimination (incense, candles, frying, tobacco); and wet mopping dust suppression.
-- **Interactive Daily Checklist**: Persistent local progress tracking for daily household habits.
-- **Budget Tier Solutions**: Detailed recommendations for Free (behavioral), Low Budget (sealing & N95s), and Moderate Budget (True HEPA purifiers) with honest scientific limitations documented.
-- **Debunked Myths & Prohibited Actions**: Strict alerts against hazardous ozone generators, unverified ionizers, salt lamps, and the false claim that houseplants replace mechanical filtration.
-
-### Module D — Sustainable Alternatives & Low-Emission Routines
-
-- Actionable recommendations across Clean Transportation, Household Energy Conservation, and Community Stewardship.
-- Every card specifies: What to change, Why it matters, Your direct benefit, Verified environmental impact, and Limitations/assumptions.
-- Realistic disclaimer: Clarifies that individual actions avoid personal exposure and shrink individual footprints, but systemic clean air requires community-wide action.
-
-### Module E — Direct Impact & Measurement Engine
-
-- **Transparent Avoided Emissions Calculator**: Fully disclosed mathematical formulas computing kilograms of $CO_2e$ avoided when replacing private cars with electric metro, public buses, carpooling, cycling, walking, or remote work.
-- **Audited Factors**: Uses UK DEFRA and ARAI 2024 urban passenger fleet conversion factors.
-- **Personal Exposure Duration Shield**: Estimates hours of hazardous peak-smog air avoided through schedule shifting.
-- **Weekly Progress History**: Interactive bar charts visualizing day-by-day carbon and exposure mitigation.
-
-### Module F — GenAI Environmental Advisor
-
-- Context-aware chatbot with automatic ingestion of local AQI, dominant pollutant, forecast window, and user lifestyle.
-- Vercel AI SDK integration supporting OpenAI (`OPENAI_API_KEY`), Google Gemini (`GOOGLE_GENERATIVE_AI_API_KEY`), or Vercel AI Gateway (`AI_GATEWAY_API_KEY`).
-- **Deterministic Environmental Intelligence Fallback**: If external API credentials are absent or fail, a comprehensive rule-based reasoning engine generates high-quality, scientifically grounded structured responses with an honest disclosure notice.
-- Zod schema validation ensuring responses always include: Summary, AQI Context, Recommended Actions, Reasons, Personal Impact, Environmental Impact, Confidence, Sources, and Safety Caveats.
-- Non-medical safety boundaries: Never diagnoses illness or prescribes pharmaceuticals; provides exposure mitigation advice only.
-
-### Module G — Community Action Center
-
-- **4 Multi-Day Guided Challenges**:
-  - _7-Day Cleaner Commute Challenge_
-  - _Smoke-Free Home Challenge_
-  - _Responsible Waste & Anti-Burning Campaign_
-  - _Clean-Air Community Awareness Week_
-- **Official Reporting Guides**: Step-by-step instructions for reporting illegal open waste and leaf burning via the CPCB Sameer App, Swachhata App, and municipal emergency helplines.
-- **Shareable Action Plans**: Printable and copyable weekly clean-air routines for apartment complexes and schools.
-- **Transparency Notice**: All challenge progress is stored locally on the user's device without fabricated online user counts.
+- **Urban Commuters & Working Professionals:** Adjusting departure times, cabin recirculation, and transit modes to reduce particulate inhalation.
+- **Families with Children, Older Adults & Sensitive Individuals:** Creating filtered indoor sanctuary zones and scheduling safe midday ventilation.
+- **Students & Fitness Enthusiasts:** Balancing outdoor activity against modeled pollution spikes.
+- **Neighborhoods & Campus Communities:** Organizing practical anti-burning and clean-commute action plans.
 
 ---
 
-## 3. Technology Stack
+## 2. Core Solution & Implemented Features
 
-- **Framework**: Next.js 15 (App Router, Server Components & Route Handlers)
-- **Runtime**: React 19, TypeScript (Strict Mode enabled)
-- **Styling**: Tailwind CSS, PostCSS, Autoprefixer
-- **UI & Icons**: Lucide React
-- **Data Visualizations**: Recharts (Accessible, responsive area charts and bar charts)
-- **Validation**: Zod (Runtime input validation for APIs, queries, and AI schemas)
-- **GenAI**: Vercel AI SDK (`ai`, `@ai-sdk/openai`, `@ai-sdk/google`)
-- **Testing**: Vitest, React Testing Library, JSDOM
-- **Code Quality**: ESLint (Next.js core-web-vitals, zero warnings), Prettier
+> **Honesty Principle:** All items listed in this section reflect **actively implemented** functionality. Planned future capabilities are separated into Section 13.
+
+### A. Location-Aware Atmospheric Dashboard (`/`)
+
+- **Multi-Standard Clarity Without Mixing Formulas:** Toggle cleanly across Indian **CPCB NAQI** (0–500 piecewise linear sub-indices), **US EPA AQI**, and **European EAQI** (1–6 bands). Health implications and immediate behavioral advisories adapt dynamically to the active standard.
+- **Modeled Pollutant Breakdown Grid (`PM2.5`, `PM10`, `NO2`, `SO2`, `CO`, `O3`):** Highlights the dominant pollutant, compares Copernicus CAMS dispersion estimates against CPCB 24-hr/8-hr safe thresholds, and displays rolling sample coverage (`validHoursCount`, native vs. interpolated model steps).
+- **24h / 48h Hourly Forecast & Accessible Data Table:** Interactive Recharts trend visualization highlighting the day's **Optimal Outdoor Window** and **Peak Hazard Window**, paired with a toggleable semantic HTML data table (`View Data Table`).
+- **5-Day Atmospheric Outlook:** Local calendar-day min/max/average ranges and high-risk hours.
+- **City Hotspot Comparison:** Compare the currently viewed city side-by-side against another city using on-demand CAMS/Open-Meteo data to identify regional hotspots, index deltas, and dominant pollutant differences.
+
+### B. Personalized Daily Routine Planner (`/planner`)
+
+- **7-Phase Routine Engine:** Adapts early morning wake-up, cooking preparation, commute transit, midday solar ventilation flushes, evening decontamination, exercise timing, and bedroom overnight filtration to ambient AQI and user profile settings.
+- **Strict Unavailable-Data Precaution:** When AQI cannot be computed, schedules provide cautious precaution instead of assuming clean air.
+- **Local Daily Progress Persistence:** Completed and skipped routine tasks persist per calendar day in browser `localStorage` with runtime Zod validation.
+
+### C. Indoor Air Quality Intelligence (`/indoor-air`)
+
+- Evidence-based protocols across True HEPA CADR sizing, solar inversion ventilation timing, household emitter control (incense, candles, gas cooking), and damp cleaning.
+- Explicit scientific debunking alerts against toxic ozone generators, salt lamps, and potted-plant particle removal claims.
+- Interactive checklist with keyboard-navigable `role="tablist"` guide categories and budget tiers (`Free`, `Low Budget`, `Moderate Budget`).
+
+### D. Sustainable Alternatives (`/sustainable-choices`)
+
+- Concrete guidance across Clean Transportation, Household Energy, and Anti-Burning stewardship, listing assumptions and a realistic disclaimer that individual shifts lower personal exposure and carbon footprints while ambient citywide air requires collective policy action.
+
+### E. Direct Impact & Measurement Tracker (`/impact`)
+
+- **Transparent Avoided Emissions Engine:** Computes estimated `kg CO2e` avoided using audited DEFRA/ARAI 2024 passenger emission factors with full formula disclosure.
+- **Real User-Logged Weekly Estimates:** Starts transparently empty with zero fabricated mock data; clicking **"Log Today's Commute Savings"** persists user-entered commute estimates locally to build the 7-day bar chart and semantic data table without counting uncompleted planned routines as achieved exposure reduction.
+- **Personal Exposure Shield:** Displays modeled routine timing estimates strictly when ambient AQI is available and routine steps are marked complete (displays unavailable when AQI readings are missing, and planned-only when no routine steps have been completed).
+
+### F. Environmental AI Advisor (`/assistant`)
+
+- **Structured Output Contract:** Every reply returns summary, atmospheric context, action steps, reasoning, personal exposure impact, environmental impact, confidence, guideline citations, and non-medical caveats.
+- **Multi-Provider Waterfall + Deterministic Fallback:** Prioritizes configured Vercel AI Gateway (`AI_GATEWAY_API_KEY`), direct Google Gemini (`GOOGLE_GENERATIVE_AI_API_KEY`), or direct OpenAI (`OPENAI_API_KEY`). When credentials are missing, rate-limited, or timed out, cascades seamlessly to the built-in deterministic rule engine.
+
+### G. Community Action Center (`/community`)
+
+- Local browser-persisted multi-day challenges (`7-Day Cleaner Commute`, `Smoke-Free Home`, etc.) with honest disclosure of local-only tracking (zero fabricated user counters) and official reporting links for open waste burning (CPCB Sameer / Swachhata).
 
 ---
 
-## 4. Technical Architecture & Folder Structure
+## 3. System Architecture
 
+```mermaid
+flowchart LR
+  User["Browser UI (React 19 + AppProvider)"] -->|"Same-Origin / Allowlisted CORS"| API["Next.js 15 Vercel Route Handlers"]
+  API -->|"1. Enforce Explicit Origin Allowlist"| CORS["src/lib/security/cors.ts"]
+  API -->|"2. Distributed Sliding Window"| RL["Upstash Redis (@upstash/ratelimit)"]
+  API -->|"3. Zod Strict Validation"| Zod["src/lib/validation/api-schemas.ts"]
+  API -->|"/api/air-quality & /api/recommendations"| OM["OpenMeteoAirQualityProvider (Bounded FIFO Cache)"]
+  OM -->|"HTTPS Forecast & Geocoding"| OpenMeteo["Open-Meteo / Copernicus CAMS APIs"]
+  OM -->|"CPCB NAQI Sub-Index Math"| CPCB["src/lib/air-quality/cpcb.ts"]
+  API -->|"/api/assistant (Server-Authoritative AQI Fetch)"| Waterfall["Vercel AI SDK v4 Waterfall + Bounded Fetch"]
+  Waterfall -->|"Fallback"| Engine["Deterministic Expert Engine"]
 ```
+
+### Folder Structure
+
+```text
 urban-air/
-├── public/
-│   ├── manifest.json              # Web application manifest
-│   └── icon.svg                   # Vector brand icon
+├── public/                              # Web manifest & vector icon
 ├── src/
 │   ├── app/
-│   │   ├── api/
-│   │   │   ├── air-quality/route.ts       # Validated AQI endpoint (CAMS model data)
-│   │   │   ├── assistant/route.ts         # GenAI / deterministic advisor endpoint
-│   │   │   ├── location/search/route.ts   # Geocoding autocomplete endpoint
-│   │   │   └── recommendations/route.ts   # Personalized schedule generation API
-│   │   ├── assistant/page.tsx             # AI Advisor page
-│   │   ├── community/page.tsx             # Community challenges & reporting page
-│   │   ├── impact/page.tsx                # Impact calculator & carbon savings page
-│   │   ├── indoor-air/page.tsx            # Indoor air intelligence page
-│   │   ├── planner/page.tsx               # Daily routine planner page
-│   │   ├── sustainable-choices/page.tsx   # Sustainable lifestyle choices page
-│   │   ├── globals.css                    # Tailwind directives & accessibility styles
-│   │   ├── layout.tsx                     # Root layout with accessible skip link
-│   │   └── page.tsx                       # Location-aware dashboard (Module A)
+│   │   ├── api/                         # Vercel Serverless Route Handlers
+│   │   │   ├── air-quality/route.ts
+│   │   │   ├── assistant/route.ts
+│   │   │   ├── location/search/route.ts
+│   │   │   └── recommendations/route.ts
+│   │   ├── assistant/, community/, impact/, indoor-air/, planner/, sustainable-choices/
+│   │   ├── globals.css, layout.tsx, page.tsx
 │   ├── components/
-│   │   ├── features/
-│   │   │   ├── air-quality/               # AqiCard, PollutantGrid, HourlyChart, DailyOutlook
-│   │   │   ├── assistant/                 # AssistantView (Chat thread & structured responses)
-│   │   │   ├── community/                 # CommunityView (Challenges & reporting guides)
-│   │   │   ├── impact/                    # ImpactView (Emissions calculator & charts)
-│   │   │   ├── indoor/                    # IndoorView (Interactive guide & checklist)
-│   │   │   ├── location/                  # LocationModal (GPS & city search)
-│   │   │   └── planner/                   # RoutineTimeline & ProfileModal
-│   │   └── layout/                        # Header, Footer
+│   │   ├── features/                    # Modular UI features (Dashboard, Comparison, Charts, Modals)
+│   │   └── layout/                      # Accessible Header & Footer
+│   ├── hooks/
+│   │   └── use-accessible-dialog.ts     # Modal focus trap, Escape key & focus restoration
 │   ├── lib/
-│   │   ├── air-quality/                   # CPCB math, standards, Open-Meteo provider, service
-│   │   ├── assistant/                     # Expert deterministic reasoning engine
-│   │   ├── community/                     # Challenge definitions & action guides
-│   │   ├── context/                       # Global React AppProvider state & storage
-│   │   ├── impact/                        # Emission factors & calculation math
-│   │   ├── indoor-air/                    # Indoor guide data & budget tiers
-│   │   ├── planner/                       # 7-phase routine generation engine
-│   │   └── sustainability/                # Sustainable recommendations database
-│   ├── test/                              # Vitest unit, API, and component test suites
-│   └── types/                             # Comprehensive TypeScript interfaces
-├── .env.example                           # Documented environment variable template
-├── eslint.config.mjs                      # ESLint flat configuration
-├── next.config.ts                         # Next.js config with HTTP security headers
-├── package.json                           # Dependencies and package scripts
-├── tailwind.config.ts                     # Environmental design theme & colors
-├── tsconfig.json                          # Strict TypeScript compiler options
-└── vitest.config.ts                       # Vitest and JSDOM configuration
+│   │   ├── air-quality/                 # CPCB math, Open-Meteo normalizer, standards, service
+│   │   ├── assistant/                   # Bounded fetch, provider config, timeout caps, expert engine
+│   │   ├── community/, impact/, indoor-air/, planner/, sustainability/
+│   │   ├── context/app-context.tsx      # Abort-safe, decoupled global React state
+│   │   ├── security/                    # Distributed rate limit & explicit CORS allowlist
+│   │   ├── storage/safe-storage.ts      # Zod-validated localStorage wrapper
+│   │   └── validation/                  # Shared Zod schemas & standardized error builders
+│   ├── test/                            # Vitest unit, security, API, and component suites
+│   └── types/                           # Shared TypeScript interfaces
 ```
 
 ---
 
-## 5. Data Sources, Standards & Scientific Attribution
+## 4. Data Sources, AQI Standards & Algorithms
 
-### Data Providers
+### Atmospheric Data Sources & Transparency
 
-1. **Copernicus Atmosphere Monitoring Service (CAMS) via Open-Meteo Air Quality API**:
-   - Atmospheric numerical dispersion data integrating satellite observations and ground assimilation.
-   - Hourly variables: $PM_{2.5}$, $PM_{10}$, $NO_2$, $SO_2$, $CO$, and $O_3$.
-   - **Crucial Distinction**: Clearly labeled in the interface as _Atmospheric Model-Based Dispersion Estimate (Copernicus CAMS via Open-Meteo)_, never misrepresented as official station hardware sensors.
-2. **Open-Meteo Geocoding API**: Global city and locality coordinate resolution.
+- **Copernicus Atmosphere Monitoring Service (CAMS) via Open-Meteo:**
+  - Global domain (~45 km grid, 3-hourly native resolution, hourly API interpolation).
+  - European regional domain (~11 km grid, 1-hour native resolution).
+  - **Explicit Disclosure:** Always labeled across API payloads and UI badges as _model-based dispersion estimates_, never falsely claimed as physical hardware sensor stations.
+- **Open-Meteo Geocoding API:** City coordinate search.
+- **Emission Factors:** UK DEFRA/BEIS (2024) & ARAI urban passenger transport factors.
 
-### Air Quality Standards Implemented
+### Air Quality Standards & Algorithms
 
-- **CPCB NAQI (India)**: Implements official Indian Central Pollution Control Board (2014) piecewise linear interpolation formulas and breakpoints. Requires minimum 3 pollutants with at least one particulate indicator ($PM_{2.5}$ or $PM_{10}$). Categories: Good (0-50), Satisfactory (51-100), Moderate (101-200), Poor (201-300), Very Poor (301-400), Severe (401-500).
-- **US EPA AQI**: 0-500 standardized index.
-- **European AQI (EAQI)**: 1 to 6 categorical banding by the European Environment Agency.
-
-### Carbon & Emission Factor References
-
-- UK Department for Environment, Food & Rural Affairs (DEFRA) / BEIS Greenhouse Gas Reporting Conversion Factors (2024).
-- Automotive Research Association of India (ARAI) Urban Driving Cycle Emission Factors.
-- Central Electricity Authority (CEA) India $CO_2$ Baseline Database.
+- **Indian CPCB NAQI (2014):** Contiguous piecewise linear interpolation across 6 categories (`Good` 0–50 through `Severe` 401–500) with mandatory backward rolling averages (24h min 16h valid for `PM2.5`, `PM10`, `NO2`, `SO2`; 8h min 6h valid for `CO`, `O3`) and CPCB data-sufficiency gating ($\ge 3$ eligible pollutants including at least one particulate indicator).
+- **Binary-Search Series Slicing (`cpcb.ts` & `open-meteo.ts`):** Time series are parsed, cleaned, chronologically sorted, and deduplicated once (`prepareHourlySeries`), enabling $O(\log n)$ backward rolling window evaluation across 48 forecast intervals.
+- **Bounded FIFO Provider Cache:** Coordinate responses (`raw` Open-Meteo series keyed by rounded `(lat, lon)`) are cached in memory for 10 minutes with a bounded capacity of **200 entries (FIFO eviction)**, preventing duplicate upstream calls across location aliases while keeping `locationName` and `modelAgeMinutes` dynamic per request.
 
 ---
 
-## 6. Environment Variables
+## 5. Security & Responsible AI Measures
 
-Create a `.env.local` file in your project root based on `.env.example`:
+- **Server-Authoritative Environmental Grounding:** Both `/api/recommendations` and `/api/assistant` reject client-supplied `currentAqi` / `dominantPollutant` via `.strict()` Zod schemas and resolve atmospheric context directly on the server from validated `(lat, lon)` coordinates.
+- **Explicit CORS & Origin Allowlist (`src/lib/security/cors.ts`):** Blocks unauthorized cross-origin browser requests (`403 CORS_ORIGIN_DENIED`) and preflights while never allowing `*` or blanket subdomain wildcards (`*.vercel.app`). Configured via `ALLOWED_ORIGINS`, `NEXT_PUBLIC_APP_URL`, and exact canonical Vercel host variables.
+- **Distributed Fail-Closed Rate Limiting (`src/lib/security/distributed-rate-limit.ts`):** Uses `@upstash/redis` + `@upstash/ratelimit` sliding windows with HMAC-SHA256 client-IP pseudonymization (`@vercel/functions` `ipAddress`), strictly failing closed (`HTTP 503`) in deployed environments if Redis credentials, trusted IP, or hash secret are unavailable/timeout.
+- **Bounded Streaming Request-Body Parsing (`src/lib/validation/api-response.ts`):** `safeParseJsonBody` reads `request.body` incrementally via Web Streams, counts UTF-8 bytes per chunk without trusting `Content-Length` alone, and cancels upstream reading (`400 PAYLOAD_TOO_LARGE`) as soon as chunks exceed 64 KB. This prevents application-level buffering of oversized JSON payloads, though runtime/network limits prior to handler invocation remain governed by the Vercel platform.
+- **Bounded AI Response Streaming & Timeouts:** Protects against `GHSA-866g-f22w-33x8` / CWE-400 via chunk-level stream limiting (`MAX_AI_RESPONSE_BYTES`, default 1 MiB, hard ceiling 10 MiB) and capped provider/route timeout budgets (`15s`/`30s` ceiling).
+- **Secret Hygiene & Safe Error Responses:** Error builders strip stack traces and file paths; provider telemetry redacts API key patterns (`vck_***`, `sk-***`, `AIzaSy***`); zero secret keys are prefixed with `NEXT_PUBLIC_`.
+
+---
+
+## 6. Accessibility Improvements (Targeting WCAG 2.2 AA)
+
+- **Contrast Improvements:** Severity badges, numeric readouts, and light-surface labels/placeholders use dark AA-oriented Tailwind palettes alongside color + text category indicators (never relying on color alone).
+- **Semantic Chart Alternatives:** Both Hourly Forecast (`HourlyChart`) and 7-Day Logged Estimates (`ImpactView`) provide `sr-only` summaries, `role="img"` descriptions, and expandable semantic `<table>` views with `<th scope="col">`.
+- **Keyboard & Dialog Focus Management:** `LocationModal` and `ProfileModal` use `useAccessibleDialog` for `Tab`/`Shift+Tab` focus trapping, `Escape` closing, initial focus placement, and trigger focus restoration on close; `IndoorView` implements `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation across `role="tablist"`.
+- **Landmarks, Grouping & Motion:** Skip link (`#main-content`), semantic `<fieldset>`/`<legend>` form sections in `ProfileModal`, explicit `htmlFor`/`id` control pairings, `aria-pressed` states across `CommunityView` and standard toggles, and `prefers-reduced-motion` CSS compliance.
+- **Audit Status:** Full WCAG 2.2 AA compliance is **not yet claimed** — an automated browser audit (`axe-core` / Lighthouse) and manual screen-reader evaluation remain outstanding prior to formal accessibility certification.
+
+---
+
+## 7. Automated Testing & Quality Commands
 
 ```bash
-# ==============================================================================
-# 1. REQUIRED FOR PRODUCTION DEPLOYMENT (Vercel Serverless)
-# ==============================================================================
-
-# --- Distributed Rate Limiting via Upstash Redis ---
-# In production (NODE_ENV=production or VERCEL=1), rate limiting enforces a
-# fail-closed security posture (HTTP 503) if these credentials are not set.
-# Client IPs are pseudonymized using HMAC-SHA256 before querying Redis.
-# (In local offline development without Vercel deployment, an in-memory fallback is permitted).
-UPSTASH_REDIS_REST_URL=
-UPSTASH_REDIS_REST_TOKEN=
-RATE_LIMIT_HASH_SECRET=
-
-# --- Direct AI Provider Key (Required when AI Gateway is not configured) ---
-# To enable live LLM advisory without Vercel AI Gateway, configure at least one
-# direct provider key (Google Gemini or OpenAI). Secondary numbered keys (_1, _2)
-# are supported for automatic multi-key quota waterfall.
-# (If all AI keys are absent, BreatheWise falls back cleanly to its built-in
-# deterministic environmental intelligence engine).
-GOOGLE_GENERATIVE_AI_API_KEY=
-# OPENAI_API_KEY=
-
-# ==============================================================================
-# 2. OPTIONAL CONFIGURATION & UNIFIED AI GATEWAY
-# ==============================================================================
-
-# Preferred AI Provider: "gateway", "google", or "openai" (optional; auto-detected if omitted)
-# Precedence Contract:
-# - AI_PROVIDER=gateway: Vercel AI Gateway -> Google Gemini -> OpenAI
-# - AI_PROVIDER=google:  Google Gemini -> Vercel AI Gateway -> OpenAI
-# - AI_PROVIDER=openai:  OpenAI -> Vercel AI Gateway -> Google Gemini
-# - Unset (default):     If AI_GATEWAY_API_KEY is present: Gateway -> Google -> OpenAI;
-#                        Otherwise: Google -> OpenAI (direct-provider fallback)
-AI_PROVIDER=
-
-# Vercel AI Gateway (Optional Unified Proxy)
-# Connects to OpenAI-compatible Vercel AI Gateway (https://ai-gateway.vercel.sh/v1).
-# Keys use the "vck_" prefix format. When configured, Gateway is prioritized first.
-AI_GATEWAY_API_KEY=
-AI_GATEWAY_MODEL=openai/gpt-4o-mini
-
-# Model Overrides (optional)
-GOOGLE_MODEL=gemini-3.1-flash-lite
-OPENAI_MODEL=gpt-4o-mini
-AI_MODEL=
-
-# Maximum AI Response Size in Bytes (optional)
-# Limits remote LLM response body size to prevent CWE-400 resource exhaustion.
-# Default: 1048576 (1 MiB). Absolute hard maximum: 10485760 (10 MiB).
-MAX_AI_RESPONSE_BYTES=
-
-# ==============================================================================
-# 3. APPLICATION PUBLIC URL
-# ==============================================================================
-NEXT_PUBLIC_APP_URL=http://localhost:3000
+npm run format:check   # Prettier formatting check
+npm run typecheck      # Strict TypeScript compilation check
+npm run lint           # ESLint (Next.js core-web-vitals + TypeScript)
+npm test               # Vitest unit, API security, CORS, cache & React Testing Library suites
+npm run build          # Vercel serverless production Next.js build verification
 ```
 
-> **Security Rule**: No private keys or secret variables are ever prefixed with `NEXT_PUBLIC_` or exposed to client-side code.
+Test coverage spans **15 test files** covering CPCB breakpoint math & rolling coverage, Open-Meteo temporal resolution & FIFO caching, explicit CORS & Zod strict validation, fail-closed Upstash rate limiting, AI gateway cascade + timeout aborts + bounded streaming fetch, avoided emissions & weekly log aggregation, planner rules, and accessible component states.
 
 ---
 
-## 7. Local Setup & Quality Commands
+## 8. Vercel-Only Deployment Setup
 
-### 1. Installation
+BreatheWise deploys as a unified single-project Next.js application on Vercel:
 
-```bash
-git clone <your-repo-url>
-cd urban-air
-npm install
-```
-
-### 2. Local Development Server
-
-```bash
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-### 3. Run Quality Gates
-
-```bash
-# 1. Check code formatting
-npm run format:check
-
-# 2. Automatically format code
-npm run format
-
-# 3. TypeScript strict typecheck
-npm run typecheck
-
-# 4. ESLint verification (Zero errors and zero warnings)
-npm run lint
-
-# 5. Run automated unit, API, and component tests
-npm run test
-
-# 6. Production build simulation (Vercel serverless build)
-npm run build
-```
+1. Import repository in Vercel Dashboard (Framework Preset: **Next.js**).
+2. Configure environment variables (see [`.env.example`](.env.example)):
+   - **Production Rate Limiting:** `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `RATE_LIMIT_HASH_SECRET` (min 16 chars).
+   - **AI Advisor (optional if using deterministic engine fallback):** `AI_GATEWAY_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, or `OPENAI_API_KEY`.
+   - **Origins & Security:** `NEXT_PUBLIC_APP_URL`, `ALLOWED_ORIGINS` (optional comma-separated origins), `MAX_AI_RESPONSE_BYTES` (optional, max 10 MiB).
+3. Run `npm run build` automatically on Vercel deploy.
 
 ---
 
-## 8. Automated Testing Suite
+## 9. Known Limitations & Planned Future Improvements
 
-BreatheWise includes a comprehensive Vitest test suite covering:
+### Current Limitations
 
-1. `cpcb.test.ts`: CPCB boundary values (0, 50, 100, 200, 300, 400, 500), sub-index interpolation, dominant pollutant logic, and negative/NaN input protection.
-2. `impact.test.ts`: Avoided emissions math (petrol car vs metro/walking/carpooling), distance handling, zero-distance edge cases, and non-medical personal exposure explanations.
-3. `planner.test.ts`: 7-phase schedule completeness, exercise routine shifting during high smog, remote WFH guidance, and clean-air window adaptation.
-4. `assistant.test.ts`: Deterministic engine accuracy for running safety, window opening flushes, commute masking, severe smog protocols, and $PM_{2.5}$ definitions.
-5. `api.test.ts`: Query validation on `/api/air-quality` (lat/lon bounds), `/api/location/search` (character lengths), and `/api/assistant` payload validation.
-6. `components.test.tsx`: React Testing Library DOM rendering of AQI card, category colors, and pollutant grid.
+- **Atmospheric Spatial Resolution:** CAMS regional modeling uses ~45 km global (~11 km European) grid cells, so localized street-canyon tailpipe spikes right next to heavy traffic can exceed modeled background estimates.
+- **Platform-Level Denial-of-Service Boundaries:** Application handlers cancel oversized JSON body streams (> 64 KB) and AI response streams (> 1 MiB), but upstream socket/transport limits prior to route execution remain governed by Vercel serverless edge/runtime protections.
+- **Station Telemetry Access:** Live physical CPCB monitoring station feeds are not directly scraped due to authentication/API constraints; BreatheWise intentionally labels CAMS data as dispersion model estimates.
+- **Client-Local Personal Storage:** Daily planner completion, weekly impact logs, and community checklists persist locally in `localStorage` without cross-device account synchronization.
+- **Corridor Routing:** Urban transit mode guidance and city hotspot comparisons help users select comparatively lower-exposure modes and locations; turn-by-turn street-level GPS pollution routing requires dense street-corner sensor networks not currently available in public global feeds.
 
-**Result**: 27 / 27 tests passing.
+### Planned Future Improvements
 
----
-
-## 9. Accessibility (Target: WCAG 2.2 AA)
-
-- **Semantic Landmarks**: Semantic `<header>`, `<nav>`, `<main id="main-content">`, `<section>`, `<article>`, and `<footer>` elements.
-- **Skip Link**: Accessible `.skip-link` allowing keyboard users and screen readers to bypass navigation directly to main content.
-- **No Color Alone**: AQI categories always pair color indicators with clear textual labels, numeric values, and descriptive health bands.
-- **Screen Reader Tables**: Hourly forecast chart includes an accessible, expandable data table specifically formatted for screen reader users.
-- **Keyboard Trapping & Escape**: Location and profile dialogs support Escape key closure, focus trapping, and visible focus rings (`focus-visible:ring-2 focus-visible:ring-emerald-500`).
-- **Reduced Motion**: Respects `prefers-reduced-motion` media queries by disabling transitions and animations for users sensitive to vestibular motion.
-
----
-
-## 10. Security & Hardening Measures
-
-- **No Secret Leakage**: Upstream API keys remain strictly on the server; zero secrets in client bundles.
-- **SSRF & Input Defense**: Coordinate parameters are strictly clamped ($-90 \le \text{lat} \le 90$, $-180 \le \text{lon} \le 180$) and validated with Zod. Arbitrary client URLs cannot be fetched.
-- **Prompt Injection Defense**: The assistant system prompt firmly bounds model behavior to provided atmospheric data, rejecting attempts to override instructions or generate medical prescriptions.
-- **Rate Limiting**: Sliding-window rate limiter per client IP on expensive endpoints (`/api/assistant`).
-- **HTTP Security Headers**: Configured in `next.config.ts`:
-  - `X-Content-Type-Options: nosniff`
-  - `X-Frame-Options: DENY`
-  - `Referrer-Policy: strict-origin-when-cross-origin`
-  - `Permissions-Policy: camera=(), microphone=(), geolocation=(self)`
-
----
-
-## 11. Vercel Deployment Instructions
-
-BreatheWise is designed to deploy seamlessly on Vercel as a single unified project:
-
-1. Push your code to your GitHub / GitLab / Bitbucket repository:
-   ```bash
-   git add .
-   git commit -m "feat: complete BreatheWise urban air quality assistant"
-   git push origin main
-   ```
-2. Log into your [Vercel Dashboard](https://vercel.com).
-3. Click **"Add New..."** → **"Project"** and import your repository.
-4. Framework Preset will automatically detect **Next.js**.
-5. In the **Environment Variables** section, configure the required and optional variables:
-   - **Required for Production**:
-     - `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN`: Upstash Redis distributed rate limiting (fails closed if missing).
-     - `RATE_LIMIT_HASH_SECRET`: Cryptographic salt for HMAC-SHA256 client pseudonymization (min 16 chars).
-     - Direct AI Provider key: `GOOGLE_GENERATIVE_AI_API_KEY` or `OPENAI_API_KEY` (required for live AI advisory when AI Gateway is not used).
-   - **Optional**:
-     - `AI_GATEWAY_API_KEY` (Vercel AI Gateway unified proxy with `vck_` prefix).
-     - `AI_PROVIDER` (`gateway`, `google`, or `openai`).
-     - `MAX_AI_RESPONSE_BYTES` (response-body size cap; default 1 MiB, hard maximum 10 MiB).
-       _(Note: If all AI keys are omitted, BreatheWise will run smoothly using its built-in deterministic environmental intelligence engine)._
-6. Click **"Deploy"**.
-7. Vercel will run `npm run build`, generate serverless Route Handlers, optimize static assets, and issue your production HTTPS domain.
-
----
-
-## 12. Known Limitations & Future Roadmap
-
-- **Atmospheric Model Resolution**: CAMS dispersion data has a grid resolution of ~0.4° (~40 km). Local micro-climates (e.g. standing directly next to an idling truck or street corner) may experience higher particle spikes than modeled regional background air.
-- **Official CPCB Station Live Scraping**: Official CPCB ground monitoring station readings require authenticated API access and are currently distinguished from CAMS models to respect anti-scraping and access policies. Future releases will integrate official central pollution board OAuth access tokens when made publicly available.
-- **Distributed Edge Rate Limiting**: Production rate limiting requires Upstash Redis with a fail-closed posture. In the unlikely event of an Upstash outage, serverless functions intentionally fail closed with HTTP 503 rather than allowing unmetered upstream LLM/atmospheric proxy exhaustion.
+1. Authenticated integration with official CPCB / municipal reference station APIs where licensed tokens become available.
+2. Neighborhood street-corridor exposure weighting when hyperlocal calibrated sensor grids exist.
+3. Optional opt-in cloud sync via Vercel KV / Postgres for households sharing sanctuary checklists.

@@ -25,7 +25,9 @@ export interface AssistantChatRequest {
   locationName: string;
   lat?: number;
   lon?: number;
+  /** Server-authoritative AQI populated internally by backend services; never accepted from client */
   currentAqi?: number | null;
+  /** Server-authoritative dominant pollutant populated internally by backend services; never accepted from client */
   dominantPollutant?: string | null;
   activeStandard: string;
   lifestyle?: string;

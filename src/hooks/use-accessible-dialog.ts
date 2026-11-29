@@ -1,0 +1,145 @@
+'use client';
+
+import { useEffect, RefObject } from 'react';
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+interface UseAccessibleDialogOptions {
+  dialogRef: RefObject<HTMLElement | null>;
+  initialFocusRef?: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}
+
+function focusInitialDialogElement(
+  dialogEl: HTMLElement | null,
+  initialFocusRef?: RefObject<HTMLElement | null>
+): void {
+  if (initialFocusRef?.current) {
+    initialFocusRef.current.focus();
+    return;
+  }
+  const firstFocusable = dialogEl?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+  firstFocusable?.focus();
+}
+
+function handleDialogTabKey(event: KeyboardEvent, dialogEl: HTMLElement | null): void {
+  if (!dialogEl) {
+    return;
+  }
+  const focusables = Array.from(dialogEl.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => el.offsetParent !== null || el === document.activeElement
+  );
+
+  if (focusables.length === 0) {
+    event.preventDefault();
+    return;
+  }
+
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+let activeDialogLockCount = 0;
+let savedBodyOverflow = '';
+
+function acquireBodyScrollLock(): () => void {
+  if (typeof document === 'undefined') {
+    return () => {};
+  }
+  if (activeDialogLockCount === 0) {
+    savedBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  activeDialogLockCount += 1;
+
+  return () => {
+    activeDialogLockCount = Math.max(0, activeDialogLockCount - 1);
+    if (activeDialogLockCount === 0) {
+      document.body.style.overflow = savedBodyOverflow;
+    }
+  };
+}
+
+function shouldMarkSiblingInert(child: Element, modalBoundary: HTMLElement): child is HTMLElement {
+  if (!(child instanceof HTMLElement)) return false;
+  const tag = child.tagName;
+  if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NEXTJS-PORTAL') return false;
+  if (child === modalBoundary || child.contains(modalBoundary)) return false;
+  return !child.hasAttribute('inert');
+}
+
+function acquireBackgroundInertness(dialogEl: HTMLElement | null): () => void {
+  if (typeof document === 'undefined' || !dialogEl) {
+    return () => {};
+  }
+  const modalBoundary = dialogEl.closest<HTMLElement>('[role="dialog"]') ?? dialogEl;
+  const affected: HTMLElement[] = [];
+
+  for (const child of Array.from(document.body.children)) {
+    if (!shouldMarkSiblingInert(child, modalBoundary)) continue;
+    child.setAttribute('inert', '');
+    affected.push(child);
+  }
+
+  return () => {
+    for (const el of affected) {
+      el.removeAttribute('inert');
+    }
+  };
+}
+
+/**
+ * Provides WCAG 2.2 AA accessible dialog behavior:
+ * - Saves trigger focus on mount and restores it on unmount.
+ * - Moves initial keyboard focus into the dialog.
+ * - Locks body scroll and marks underlying body siblings inert while open.
+ * - Closes cleanly on Escape.
+ * - Traps Tab / Shift+Tab cycling within the dialog.
+ */
+export function useAccessibleDialog({
+  dialogRef,
+  initialFocusRef,
+  onClose,
+}: Readonly<UseAccessibleDialogOptions>): void {
+  useEffect(() => {
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const releaseInertness = acquireBackgroundInertness(dialogRef.current);
+    const releaseScrollLock = acquireBodyScrollLock();
+
+    focusInitialDialogElement(dialogRef.current, initialFocusRef);
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) {
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+
+      if (event.key === 'Tab') {
+        handleDialogTabKey(event, dialogRef.current);
+      }
+    };
+
+    globalThis.addEventListener('keydown', handleKeyDown);
+    return () => {
+      globalThis.removeEventListener('keydown', handleKeyDown);
+      releaseInertness();
+      releaseScrollLock();
+      previouslyFocused?.focus();
+    };
+  }, [dialogRef, initialFocusRef, onClose]);
+}

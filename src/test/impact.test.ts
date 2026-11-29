@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { calculateAvoidedEmissions, getPersonalExposureExplanation } from '@/lib/impact/calculator';
+import {
+  aggregateWeeklyImpactLog,
+  calculateAvoidedEmissions,
+  createImpactLogEntry,
+  getLocalDateKey,
+  getPersonalExposureExplanation,
+} from '@/lib/impact/calculator';
 
 describe('Avoided Emissions & Impact Engine', () => {
   it('correctly calculates avoided emissions between petrol car and electric metro', () => {
@@ -110,6 +116,42 @@ describe('Avoided Emissions & Impact Engine', () => {
       const moderateResult = getPersonalExposureExplanation(1.5, 90);
       expect(moderateResult.isAvailable).toBe(true);
       expect(moderateResult.headline).toContain('1.5 hours of optimized exposure timing');
+    });
+  });
+
+  describe('Persisted Weekly Impact Log Aggregation (Zero Fake Mock Data)', () => {
+    it('11. initializes unlogged 7-day history strictly at zero without synthetic mock numbers', () => {
+      const refDate = new Date(2026, 10, 28);
+      const summary = aggregateWeeklyImpactLog([], refDate);
+
+      expect(summary).toHaveLength(7);
+      expect(
+        summary.every((row) => row.co2e === 0 && row.exposure === 0 && row.entriesCount === 0)
+      ).toBe(true);
+    });
+
+    it('12. aggregates logged commute avoidance entries by local date accurately', () => {
+      const refDate = new Date(2026, 10, 28);
+      const todayKey = getLocalDateKey(refDate);
+      const entry = createImpactLogEntry(
+        {
+          baselineMode: 'petrol_car',
+          alternativeMode: 'metro',
+          distanceKm: 15,
+          tripsCount: 10,
+        },
+        2.5,
+        'New Delhi',
+        refDate
+      );
+
+      const summary = aggregateWeeklyImpactLog([entry], refDate);
+      const todayBucket = summary.find((row) => row.date === todayKey);
+
+      expect(todayBucket).toBeDefined();
+      expect(todayBucket?.co2e).toBe(22.8);
+      expect(todayBucket?.exposure).toBe(2.5);
+      expect(todayBucket?.entriesCount).toBe(1);
     });
   });
 });

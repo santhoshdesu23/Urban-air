@@ -1,4 +1,23 @@
+import type { JSONSchema7, jsonSchema as aiJsonSchema } from 'ai';
 import { z } from 'zod';
+import type { AssistantStructuredResponse } from '@/types/assistant';
+
+function numberParamError(
+  requiredMessage: string,
+  nonFiniteMessage: string,
+  invalidTypeMessage: string
+) {
+  return (issue: { input: unknown }) => {
+    if (issue.input === undefined) return requiredMessage;
+    if (typeof issue.input === 'number') return nonFiniteMessage;
+    return invalidTypeMessage;
+  };
+}
+
+function stringParamError(requiredMessage: string, invalidTypeMessage: string) {
+  return (issue: { input: unknown }) =>
+    issue.input === undefined ? requiredMessage : invalidTypeMessage;
+}
 
 /**
  * Strict numerical coordinate schemas ensuring finite values within geographic boundaries.
@@ -7,47 +26,47 @@ import { z } from 'zod';
  */
 export const latitudeSchema = z
   .number({
-    required_error: 'Latitude is required',
-    invalid_type_error: 'Latitude must be a number',
+    error: numberParamError(
+      'Latitude is required',
+      'Latitude must be a finite number',
+      'Latitude must be a number'
+    ),
   })
-  .finite('Latitude must be a finite number')
   .min(-90, 'Latitude must be >= -90')
   .max(90, 'Latitude must be <= 90');
 
 export const longitudeSchema = z
   .number({
-    required_error: 'Longitude is required',
-    invalid_type_error: 'Longitude must be a number',
+    error: numberParamError(
+      'Longitude is required',
+      'Longitude must be a finite number',
+      'Longitude must be a number'
+    ),
   })
-  .finite('Longitude must be a finite number')
   .min(-180, 'Longitude must be >= -180')
   .max(180, 'Longitude must be <= 180');
 
 /**
- * Query parameter preprocessors for URL query strings (coercing strings to finite numbers)
+ * Query parameter preprocessor for URL query strings (coercing strings to finite numbers).
  */
-export const queryLatitudeSchema = z.preprocess((val) => {
+function coerceQueryCoordinate(val: unknown): number | undefined {
   if (typeof val === 'string') {
     const trimmed = val.trim();
     if (!trimmed) return undefined;
     const num = Number(trimmed);
-    return isNaN(num) || !isFinite(num) ? undefined : num;
+    return Number.isNaN(num) || !Number.isFinite(num) ? undefined : num;
   }
-  return typeof val === 'number' && isFinite(val) ? val : undefined;
-}, latitudeSchema);
+  return typeof val === 'number' && Number.isFinite(val) ? val : undefined;
+}
 
-export const queryLongitudeSchema = z.preprocess((val) => {
-  if (typeof val === 'string') {
-    const trimmed = val.trim();
-    if (!trimmed) return undefined;
-    const num = Number(trimmed);
-    return isNaN(num) || !isFinite(num) ? undefined : num;
-  }
-  return typeof val === 'number' && isFinite(val) ? val : undefined;
-}, longitudeSchema);
+export const queryLatitudeSchema = z.preprocess(coerceQueryCoordinate, latitudeSchema);
+
+export const queryLongitudeSchema = z.preprocess(coerceQueryCoordinate, longitudeSchema);
 
 export const locationNameSchema = z
-  .string({ required_error: 'Location name is required' })
+  .string({
+    error: stringParamError('Location name is required', 'Location name must be a string'),
+  })
   .trim()
   .min(1, 'Location name cannot be empty')
   .max(100, 'Location name cannot exceed 100 characters');
@@ -59,7 +78,9 @@ export const countrySchema = z
   .optional();
 
 export const searchQuerySchema = z
-  .string({ required_error: 'Search query is required' })
+  .string({
+    error: stringParamError('Search query is required', 'Search query must be a string'),
+  })
   .trim()
   .min(2, 'Search query must be between 2 and 100 characters.')
   .max(100, 'Search query must be between 2 and 100 characters.');
@@ -92,11 +113,11 @@ export const plannerProfileSchema = z
   .object({
     lifestyle: z.enum(
       ['student', 'working_professional', 'work_from_home', 'homemaker', 'senior', 'other'],
-      { errorMap: () => ({ message: 'Invalid lifestyle value' }) }
+      { error: () => 'Invalid lifestyle value' }
     ),
     transport: z.enum(
       ['walking', 'bicycle', 'two_wheeler', 'car', 'public_transit', 'carpool', 'wfh'],
-      { errorMap: () => ({ message: 'Invalid transport mode' }) }
+      { error: () => 'Invalid transport mode' }
     ),
     wakeUpTime: z
       .string()
@@ -111,8 +132,7 @@ export const plannerProfileSchema = z
       .regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, 'Invalid workHoursEnd format (HH:MM)')
       .default('17:30'),
     typicalCommuteMinutes: z
-      .number({ invalid_type_error: 'Commute minutes must be a number' })
-      .finite()
+      .number({ error: () => 'Commute minutes must be a number' })
       .int()
       .min(0, 'Commute duration cannot be negative')
       .max(360, 'Commute duration cannot exceed 360 minutes')
@@ -126,7 +146,7 @@ export const plannerProfileSchema = z
     ]),
     householdType: z
       .enum(['individual', 'family'], {
-        errorMap: () => ({ message: 'Invalid householdType' }),
+        error: () => 'Invalid householdType',
       })
       .default('family'),
     hasChildren: z.boolean().default(false),
@@ -160,47 +180,242 @@ export const recommendationsRequestSchema = z
 
 /**
  * Assistant chat request schema.
- * Browser-supplied environmental measurements are strictly bounded or validated.
- * Latitude and longitude allow the server to fetch authoritative environmental context.
+ * Client-submitted AQI or pollutant readings are strictly rejected;
+ * the server resolves authoritative environmental context from latitude and longitude.
+ * Both coordinates must be provided together, or both omitted for general questions.
  */
 export const assistantRequestSchema = z
   .object({
     message: z
-      .string({ required_error: 'Message is required' })
+      .string({
+        error: stringParamError('Message is required', 'Message must be a string'),
+      })
       .trim()
       .min(1, 'Message cannot be empty')
       .max(1000, 'Message cannot exceed 1000 characters'),
     locationName: locationNameSchema.default('Selected Location'),
     lat: latitudeSchema.optional(),
     lon: longitudeSchema.optional(),
-    currentAqi: z.number().finite().min(0).max(1000).nullable().optional(),
-    dominantPollutant: z.string().trim().max(20).nullable().optional(),
     activeStandard: z.enum(['CPCB', 'US_EPA', 'EUROPEAN']).default('CPCB'),
     lifestyle: z.string().trim().max(50).optional(),
     transport: z.string().trim().max(50).optional(),
     hasSensitiveMembers: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (data) =>
+      (data.lat !== undefined && data.lon !== undefined) ||
+      (data.lat === undefined && data.lon === undefined),
+    {
+      message: 'Both latitude and longitude must be provided together, or both omitted',
+      path: ['lat'],
+    }
+  );
+
+export interface JsonComplexityLimits {
+  maxDepth: number;
+  maxArrayLength: number;
+  maxObjectKeys: number;
+  maxTotalNodes: number;
+}
+
+const DEFAULT_JSON_LIMITS: JsonComplexityLimits = {
+  maxDepth: 8,
+  maxArrayLength: 100,
+  maxObjectKeys: 100,
+  maxTotalNodes: 1500,
+};
+
+function enqueueContainerChildren(
+  node: object,
+  depth: number,
+  limits: JsonComplexityLimits,
+  stack: Array<{ value: unknown; depth: number }>
+): { ok: true } | { ok: false; reason: string } {
+  if (Array.isArray(node)) {
+    if (node.length > limits.maxArrayLength) {
+      return { ok: false, reason: 'Array length exceeds maximum allowed bound' };
+    }
+    for (const item of node) {
+      stack.push({ value: item, depth: depth + 1 });
+    }
+    return { ok: true };
+  }
+
+  const keys = Object.keys(node);
+  if (keys.length > limits.maxObjectKeys) {
+    return { ok: false, reason: 'Object key count exceeds maximum allowed bound' };
+  }
+  const record = node as Record<string, unknown>;
+  for (const key of keys) {
+    stack.push({ value: record[key], depth: depth + 1 });
+  }
+  return { ok: true };
+}
+
+/**
+ * Iterative pre-validation guard that rejects oversized arrays, excessive keys,
+ * deep nesting, and large node graphs before Zod traverses collections.
+ * Mitigates memory exhaustion vectors (including Zod GHSA-mrhx-c7xc-m3w5 on v3.x)
+ * without claiming to replace an upstream validator upgrade.
+ */
+export function checkJsonComplexity(
+  value: unknown,
+  overrides?: Partial<JsonComplexityLimits>
+): { ok: true } | { ok: false; reason: string } {
+  const limits: JsonComplexityLimits = {
+    maxDepth: overrides?.maxDepth ?? DEFAULT_JSON_LIMITS.maxDepth,
+    maxArrayLength: overrides?.maxArrayLength ?? DEFAULT_JSON_LIMITS.maxArrayLength,
+    maxObjectKeys: overrides?.maxObjectKeys ?? DEFAULT_JSON_LIMITS.maxObjectKeys,
+    maxTotalNodes: overrides?.maxTotalNodes ?? DEFAULT_JSON_LIMITS.maxTotalNodes,
+  };
+
+  const stack: Array<{ value: unknown; depth: number }> = [{ value, depth: 0 }];
+  const visited = new WeakSet<object>();
+  let totalNodes = 0;
+
+  while (stack.length > 0) {
+    const entry = stack.pop()!;
+    totalNodes += 1;
+    if (totalNodes > limits.maxTotalNodes) {
+      return { ok: false, reason: 'JSON node count exceeds maximum allowed bound' };
+    }
+    if (entry.depth > limits.maxDepth) {
+      return { ok: false, reason: 'JSON nesting depth exceeds maximum allowed bound' };
+    }
+
+    const current = entry.value;
+    if (typeof current !== 'object' || current === null || visited.has(current)) {
+      continue;
+    }
+    visited.add(current);
+
+    const stepResult = enqueueContainerChildren(current, entry.depth, limits, stack);
+    if (!stepResult.ok) {
+      return stepResult;
+    }
+  }
+
+  return { ok: true };
+}
 
 /**
  * AI Assistant Structured Output validation schema.
  * Defends against invalid or hallucinated structures from AI models before returning to client.
+ * Explicit array upper bounds guard against oversized collection parsing.
  */
 export const assistantStructuredResponseSchema = z
   .object({
     summary: z.string().min(1, 'Summary cannot be empty'),
     aqiContext: z.string().min(1, 'AQI context cannot be empty'),
-    recommendedActions: z.array(z.string()).min(1, 'At least one action required'),
-    reasons: z.array(z.string()).min(1, 'At least one reason required'),
+    recommendedActions: z
+      .array(z.string())
+      .min(1, 'At least one action required')
+      .max(20, 'Recommended actions exceed maximum count'),
+    reasons: z
+      .array(z.string())
+      .min(1, 'At least one reason required')
+      .max(20, 'Reasons exceed maximum count'),
     personalImpact: z.string().min(1, 'Personal impact cannot be empty'),
     environmentalImpact: z.string().min(1, 'Environmental impact cannot be empty'),
     confidence: z.enum(['High', 'Moderate', 'Low']),
-    sources: z.array(z.string()).min(1, 'At least one source required'),
-    safetyCaveats: z.array(z.string()).min(1, 'At least one safety caveat required'),
+    sources: z
+      .array(z.string())
+      .min(1, 'At least one source required')
+      .max(20, 'Sources exceed maximum count'),
+    safetyCaveats: z
+      .array(z.string())
+      .min(1, 'At least one safety caveat required')
+      .max(20, 'Safety caveats exceed maximum count'),
   })
   .strict();
+
+export const ASSISTANT_OUTPUT_COMPLEXITY_LIMITS: JsonComplexityLimits = {
+  maxDepth: 4,
+  maxArrayLength: 20,
+  maxObjectKeys: 20,
+  maxTotalNodes: 250,
+};
+
+/**
+ * Draft-07 JSON Schema sent to LLM providers (Google Gemini, OpenAI, and AI Gateway).
+ * Omits unsupported OpenAI strict-mode length/count keywords (`minLength`, `minItems`,
+ * `maxItems`) on the wire schema while keeping those strict bounds in Zod validation.
+ */
+export const ASSISTANT_RESPONSE_JSON_SCHEMA: JSONSchema7 = {
+  $schema: 'http://json-schema.org/draft-07/schema#',
+  type: 'object',
+  properties: {
+    summary: { type: 'string' },
+    aqiContext: { type: 'string' },
+    recommendedActions: { type: 'array', items: { type: 'string' } },
+    reasons: { type: 'array', items: { type: 'string' } },
+    personalImpact: { type: 'string' },
+    environmentalImpact: { type: 'string' },
+    confidence: { type: 'string', enum: ['High', 'Moderate', 'Low'] },
+    sources: { type: 'array', items: { type: 'string' } },
+    safetyCaveats: { type: 'array', items: { type: 'string' } },
+  },
+  required: [
+    'summary',
+    'aqiContext',
+    'recommendedActions',
+    'reasons',
+    'personalImpact',
+    'environmentalImpact',
+    'confidence',
+    'sources',
+    'safetyCaveats',
+  ],
+  additionalProperties: false,
+};
+
+/**
+ * Validates untrusted AI structured output by running structural complexity checks
+ * first, then invoking Zod validation only when complexity bounds pass.
+ */
+export function validateAssistantStructuredOutput(
+  value: unknown
+): { success: true; data: AssistantStructuredResponse } | { success: false; error: Error } {
+  const complexityCheck = checkJsonComplexity(value, ASSISTANT_OUTPUT_COMPLEXITY_LIMITS);
+  if (!complexityCheck.ok) {
+    return {
+      success: false,
+      error: new Error(complexityCheck.reason),
+    };
+  }
+
+  const parsed = assistantStructuredResponseSchema.safeParse(value);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error,
+    };
+  }
+
+  return {
+    success: true,
+    data: parsed.data,
+  };
+}
+
+/**
+ * Builds an AI SDK v6 JSON Schema wrapper whose validation callback executes
+ * `checkJsonComplexity` before Zod parses any generated structured output.
+ */
+export function createAssistantOutputSchema(jsonSchemaFactory: typeof aiJsonSchema) {
+  return jsonSchemaFactory<AssistantStructuredResponse>(ASSISTANT_RESPONSE_JSON_SCHEMA, {
+    validate: (value) => {
+      const validated = validateAssistantStructuredOutput(value);
+      return validated.success
+        ? { success: true, value: validated.data }
+        : { success: false, error: validated.error };
+    },
+  });
+}
 
 export type AirQualityQueryParams = z.infer<typeof airQualityQuerySchema>;
 export type LocationSearchQueryParams = z.infer<typeof locationSearchQuerySchema>;
 export type RecommendationsRequestBody = z.infer<typeof recommendationsRequestSchema>;
 export type AssistantRequestBody = z.infer<typeof assistantRequestSchema>;
+export type AssistantStructuredResponseOutput = z.infer<typeof assistantStructuredResponseSchema>;

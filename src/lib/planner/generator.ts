@@ -21,23 +21,16 @@ export const DEFAULT_PLANNER_PROFILE: UserPlannerProfile = {
   budgetTier: 'low_cost',
 };
 
-export function generateDailyPlan(
+function buildEarlyMorningItem(
   profile: UserPlannerProfile,
-  airQuality: AirQualityData
-): DailyPlan {
+  airQuality: AirQualityData,
+  isAqiAvailable: boolean,
+  isHighPollution: boolean,
+  dominant: string
+): DailyRoutineItem {
   const currentAqi = airQuality.current.aqi;
-  const isAqiAvailable = currentAqi !== null;
-  const dominant = airQuality.current.dominantPollutant || 'Particulates';
-  const isHighPollution = isAqiAvailable && currentAqi > 150;
-  const isSevere = isAqiAvailable && currentAqi > 300;
-  const bestWindow = airQuality.forecast.bestOutdoorWindow;
-  const worstWindow = airQuality.forecast.highestRiskPeriod;
-
-  const items: DailyRoutineItem[] = [];
-
-  // 1. EARLY MORNING (Wake-up to Prep)
   if (isHighPollution) {
-    items.push({
+    return {
       id: 'routine-early-morning',
       phase: 'early_morning',
       phaseTitle: 'Early Morning Routine',
@@ -58,9 +51,11 @@ export function generateDailyPlan(
       ],
       completed: false,
       skipped: false,
-    });
-  } else if (isAqiAvailable) {
-    items.push({
+    };
+  }
+
+  if (isAqiAvailable) {
+    return {
       id: 'routine-early-morning',
       phase: 'early_morning',
       phaseTitle: 'Early Morning Routine',
@@ -77,86 +72,41 @@ export function generateDailyPlan(
       alternatives: ['Keep windows cracked open if outside temperature is very cold.'],
       completed: false,
       skipped: false,
-    });
-  } else {
-    // Missing / Insufficient Data Safe Precaution
-    items.push({
-      id: 'routine-early-morning',
-      phase: 'early_morning',
-      phaseTitle: 'Early Morning Routine',
-      timeSlot: `${profile.wakeUpTime} AM`,
-      title: 'Cautious Morning Routine (Air Data Unavailable)',
-      recommendedAction:
-        'Air quality index is currently unavailable for your area. Exercise caution before opening windows; inspect outside visibility for ground haze.',
-      reason:
-        'When atmospheric measurements are incomplete, precautionary indoor routine protects vulnerable lungs from unexpected particulate spikes.',
-      aqiContext:
-        'AQI calculation unavailable due to insufficient monitoring data. Individual pollutant sensors may be offline.',
-      personalBenefit: 'Guards against inadvertent exposure to morning stagnation and smog.',
-      environmentalBenefit: 'Zero ambient impact.',
-      estimatedCost: 'Zero cost',
-      difficulty: 'Easy',
-      alternatives: ['Practice 15 minutes of light indoor mobility work with windows closed.'],
-      completed: false,
-      skipped: false,
-    });
+    };
   }
 
-  // 2. MORNING PREPARATION (Breakfast / Ventilation)
-  const hasExhaust = profile.hasKitchenExhaust;
-  items.push({
-    id: 'routine-morning-prep',
-    phase: 'morning_prep',
-    phaseTitle: 'Breakfast & Indoor Air Shield',
-    timeSlot: '07:45 AM',
-    title: 'Controlled Cooking Emissions & Particle Minimization',
-    recommendedAction: hasExhaust
-      ? 'Turn on kitchen exhaust fan on high before igniting cooking burners and keep cookware lids covered.'
-      : 'Cover all pots and pans with lids while boiling or sauteing; close bedroom doors to isolate cooking aerosols.',
+  return {
+    id: 'routine-early-morning',
+    phase: 'early_morning',
+    phaseTitle: 'Early Morning Routine',
+    timeSlot: `${profile.wakeUpTime} AM`,
+    title: 'Cautious Morning Routine (Air Data Unavailable)',
+    recommendedAction:
+      'Air quality index is currently unavailable for your area. Exercise caution before opening windows; inspect outside visibility for ground haze.',
     reason:
-      'Cooking over gas or oil generates significant indoor PM2.5, ultrafine particles, and nitrogen dioxide that can exceed outdoor pollution levels.',
-    aqiContext: isAqiAvailable
-      ? `Outdoor AQI is ${currentAqi}; indoor spikes should be prevented from compounding ambient exposure.`
-      : 'Indoor cooking particles add to baseline exposure; exhaust ventilation is essential regardless of outdoor AQI availability.',
-    personalBenefit:
-      profile.hasChildren || profile.hasSensitiveMembers
-        ? 'Safeguards vulnerable household members from indoor respiratory irritation.'
-        : 'Reduces indoor VOCs and particle concentrations during morning prep.',
-    environmentalBenefit: 'Efficient covered cooking consumes up to 25% less fuel.',
+      'When atmospheric measurements are incomplete, precautionary indoor routine protects vulnerable lungs from unexpected particulate spikes.',
+    aqiContext:
+      'AQI calculation unavailable due to insufficient monitoring data. Individual pollutant sensors may be offline.',
+    personalBenefit: 'Guards against inadvertent exposure to morning stagnation and smog.',
+    environmentalBenefit: 'Zero ambient impact.',
     estimatedCost: 'Zero cost',
     difficulty: 'Easy',
-    alternatives: [
-      'Use microwave or electric kettle where practical to eliminate direct flame combustion.',
-    ],
+    alternatives: ['Practice 15 minutes of light indoor mobility work with windows closed.'],
     completed: false,
     skipped: false,
-  });
+  };
+}
 
-  // 3. COMMUTE (Travel to work / college)
-  const commuteAdvice = getCommuteAdvice(profile, currentAqi, dominant);
-  items.push({
-    id: 'routine-travel-commute',
-    phase: 'travel_commute',
-    phaseTitle: 'Work / Study Commute',
-    timeSlot: profile.workHoursStart ? `${profile.workHoursStart} (Departure)` : '08:45 AM',
-    title: commuteAdvice.title,
-    recommendedAction: commuteAdvice.action,
-    reason: commuteAdvice.reason,
-    aqiContext: worstWindow
-      ? `Peak morning traffic coincides with high particulate density (Worst window today: ${worstWindow.start} - ${worstWindow.end}).`
-      : 'Morning rush-hour traffic produces peak vehicular NO2 and soot density along arterial roads.',
-    personalBenefit: commuteAdvice.personalBenefit,
-    environmentalBenefit: commuteAdvice.environmentalBenefit,
-    estimatedCost: commuteAdvice.cost,
-    difficulty: commuteAdvice.difficulty,
-    alternatives: commuteAdvice.alternatives,
-    completed: false,
-    skipped: false,
-  });
-
-  // 4. AFTERNOON (Midday ventilation & lunch)
+function buildAfternoonItem(
+  airQuality: AirQualityData,
+  isAqiAvailable: boolean,
+  isSevere: boolean,
+  dominant: string
+): DailyRoutineItem {
+  const bestWindow = airQuality.forecast.bestOutdoorWindow;
+  const currentAqi = airQuality.current.aqi;
   if (bestWindow && !isSevere) {
-    items.push({
+    return {
       id: 'routine-afternoon',
       phase: 'afternoon',
       phaseTitle: 'Afternoon Natural Window',
@@ -179,109 +129,176 @@ export function generateDailyPlan(
       ],
       completed: false,
       skipped: false,
-    });
-  } else {
-    items.push({
-      id: 'routine-afternoon',
-      phase: 'afternoon',
-      phaseTitle: 'Afternoon Indoor Protocol',
-      timeSlot: '01:00 PM',
-      title: 'Continuous Indoor Filtration & Hydration',
-      recommendedAction:
-        'Keep windows sealed; eat lunch indoors away from active street traffic; stay well-hydrated.',
-      reason: isAqiAvailable
-        ? `Elevated ambient conditions (AQI ${currentAqi}) persist during midday hours.`
-        : 'Continuous indoor filtration prevents outdoor particle accumulation during busy urban hours.',
-      aqiContext: isAqiAvailable
-        ? `Atmospheric particulate burden (${dominant} at elevated levels).`
-        : 'Forecast data unavailable; maintaining an indoor filter shield is recommended.',
-      personalBenefit: 'Hydration maintains mucosal moisture in the upper respiratory tract.',
-      environmentalBenefit: 'No direct ambient AQI reduction claimed.',
-      estimatedCost: 'Zero cost',
-      difficulty: 'Easy',
-      alternatives: ['Take a quiet walk inside an air-conditioned or filtered building corridor.'],
-      completed: false,
-      skipped: false,
-    });
+    };
   }
 
-  // 5. EVENING COMMUTE & TRANSIT
-  items.push({
-    id: 'routine-evening',
-    phase: 'evening',
-    phaseTitle: 'Evening Return & Arrival',
-    timeSlot: profile.workHoursEnd ? `${profile.workHoursEnd} (Return)` : '06:00 PM',
-    title: 'Post-Commute Decontamination & Air Cleaning',
+  return {
+    id: 'routine-afternoon',
+    phase: 'afternoon',
+    phaseTitle: 'Afternoon Indoor Protocol',
+    timeSlot: '01:00 PM',
+    title: 'Continuous Indoor Filtration & Hydration',
     recommendedAction:
-      'Wipe down your face and nasal area with water upon arriving home; change out of outdoor commuter clothes.',
-    reason:
-      'Fine and coarse particulates settle on clothing, skin, and hair, continuing to emit ultrafine particles indoors.',
-    aqiContext: `Evening traffic rush brings a secondary spike in vehicular NO2 and PM2.5.`,
-    personalBenefit:
-      'Stops transfer of outdoor soot and dust onto bed linen and living room furniture.',
+      'Keep windows sealed; eat lunch indoors away from active street traffic; stay well-hydrated.',
+    reason: isAqiAvailable
+      ? `Elevated ambient conditions (AQI ${currentAqi}) persist during midday hours.`
+      : 'Continuous indoor filtration prevents outdoor particle accumulation during busy urban hours.',
+    aqiContext: isAqiAvailable
+      ? `Atmospheric particulate burden (${dominant} at elevated levels).`
+      : 'Forecast data unavailable; maintaining an indoor filter shield is recommended.',
+    personalBenefit: 'Hydration maintains mucosal moisture in the upper respiratory tract.',
     environmentalBenefit: 'No direct ambient AQI reduction claimed.',
     estimatedCost: 'Zero cost',
     difficulty: 'Easy',
-    alternatives: ['Quick shower immediately after returning from a long two-wheeler commute.'],
+    alternatives: ['Take a quiet walk inside an air-conditioned or filtered building corridor.'],
     completed: false,
     skipped: false,
-  });
+  };
+}
 
-  // 6. EXERCISE & RECREATION
+function computeExposureHoursAvoided(
+  isAqiAvailable: boolean,
+  isHighPollution: boolean,
+  isSevere: boolean
+): number | null {
+  if (!isAqiAvailable) return null;
+  if (isSevere) return 4.5;
+  return isHighPollution ? 2.5 : 1.0;
+}
+
+export function generateDailyPlan(
+  profile: UserPlannerProfile,
+  airQuality: AirQualityData
+): DailyPlan {
+  const currentAqi = airQuality.current.aqi;
+  const isAqiAvailable = currentAqi !== null && Number.isFinite(currentAqi) && currentAqi >= 0;
+  const dominant = airQuality.current.dominantPollutant ?? 'Particulates';
+  const isHighPollution = isAqiAvailable && currentAqi > 150;
+  const isSevere = isAqiAvailable && currentAqi > 300;
+  const worstWindow = airQuality.forecast.highestRiskPeriod;
+
+  const commuteAdvice = getCommuteAdvice(profile, currentAqi, dominant);
   const exerciseAdvice = getExerciseAdvice(profile, currentAqi, dominant);
-  items.push({
-    id: 'routine-exercise-recreation',
-    phase: 'exercise_recreation',
-    phaseTitle: 'Fitness & Physical Activity',
-    timeSlot: '07:15 PM',
-    title: exerciseAdvice.title,
-    recommendedAction: exerciseAdvice.action,
-    reason: exerciseAdvice.reason,
-    aqiContext: isAqiAvailable
-      ? `Evening AQI is around ${currentAqi}; heavy respiration multiplies particle intake tenfold.`
-      : 'Evening air quality data is unavailable; caution is advised for intense outdoor cardio.',
-    personalBenefit: exerciseAdvice.personalBenefit,
-    environmentalBenefit: exerciseAdvice.environmentalBenefit,
-    estimatedCost: exerciseAdvice.cost,
-    difficulty: exerciseAdvice.difficulty,
-    alternatives: exerciseAdvice.alternatives,
-    completed: false,
-    skipped: false,
-  });
 
-  // 7. NIGHT ROUTINE
-  items.push({
-    id: 'routine-night-routine',
-    phase: 'night_routine',
-    phaseTitle: 'Night Sleep Sanctuary',
-    timeSlot: '09:30 PM',
-    title: 'Overnight Recovery & Bedroom Filtration',
-    recommendedAction: profile.hasAirPurifier
-      ? 'Position air purifier 3-5 feet from head of bed; set on quiet/medium continuous mode; close bedroom door.'
-      : 'Wet-mop bedroom floor 30 minutes before sleep to trap settled dust; ensure windows are fully latched.',
-    reason:
-      'We spend 7-8 continuous hours breathing bedroom air. Nighttime pollution levels often peak around midnight.',
-    aqiContext: `Overnight drop in wind speed concentrates ground-level pollutants until sunrise.`,
-    personalBenefit:
-      'Promotes uninterrupted restorative REM sleep and lowers nighttime airway inflammation.',
-    environmentalBenefit:
-      'Running modern BLDC purifiers uses less than 25-35 Watts of electricity.',
-    estimatedCost: profile.hasAirPurifier ? 'Nominal electricity (< ₹5 / night)' : 'Zero cost',
-    difficulty: 'Easy',
-    alternatives: [
-      'If no purifier, place a clean damp towel near the bedside draft or window border.',
-    ],
-    completed: false,
-    skipped: false,
-  });
+  const items: DailyRoutineItem[] = [
+    buildEarlyMorningItem(profile, airQuality, isAqiAvailable, isHighPollution, dominant),
+    {
+      id: 'routine-morning-prep',
+      phase: 'morning_prep',
+      phaseTitle: 'Breakfast & Indoor Air Shield',
+      timeSlot: '07:45 AM',
+      title: 'Controlled Cooking Emissions & Particle Minimization',
+      recommendedAction: profile.hasKitchenExhaust
+        ? 'Turn on kitchen exhaust fan on high before igniting cooking burners and keep cookware lids covered.'
+        : 'Cover all pots and pans with lids while boiling or sauteing; close bedroom doors to isolate cooking aerosols.',
+      reason:
+        'Cooking over gas or oil generates significant indoor PM2.5, ultrafine particles, and nitrogen dioxide that can exceed outdoor pollution levels.',
+      aqiContext: isAqiAvailable
+        ? `Outdoor AQI is ${currentAqi}; indoor spikes should be prevented from compounding ambient exposure.`
+        : 'Indoor cooking particles add to baseline exposure; exhaust ventilation is essential regardless of outdoor AQI availability.',
+      personalBenefit:
+        profile.hasChildren || profile.hasSensitiveMembers
+          ? 'Safeguards vulnerable household members from indoor respiratory irritation.'
+          : 'Reduces indoor VOCs and particle concentrations during morning prep.',
+      environmentalBenefit: 'Efficient covered cooking consumes up to 25% less fuel.',
+      estimatedCost: 'Zero cost',
+      difficulty: 'Easy',
+      alternatives: [
+        'Use microwave or electric kettle where practical to eliminate direct flame combustion.',
+      ],
+      completed: false,
+      skipped: false,
+    },
+    {
+      id: 'routine-travel-commute',
+      phase: 'travel_commute',
+      phaseTitle: 'Work / Study Commute',
+      timeSlot: profile.workHoursStart ? `${profile.workHoursStart} (Departure)` : '08:45 AM',
+      title: commuteAdvice.title,
+      recommendedAction: commuteAdvice.action,
+      reason: commuteAdvice.reason,
+      aqiContext: worstWindow
+        ? `Peak morning traffic coincides with high particulate density (Worst window today: ${worstWindow.start} - ${worstWindow.end}).`
+        : 'Morning rush-hour traffic produces peak vehicular NO2 and soot density along arterial roads.',
+      personalBenefit: commuteAdvice.personalBenefit,
+      environmentalBenefit: commuteAdvice.environmentalBenefit,
+      estimatedCost: commuteAdvice.cost,
+      difficulty: commuteAdvice.difficulty,
+      alternatives: commuteAdvice.alternatives,
+      completed: false,
+      skipped: false,
+    },
+    buildAfternoonItem(airQuality, isAqiAvailable, isSevere, dominant),
+    {
+      id: 'routine-evening',
+      phase: 'evening',
+      phaseTitle: 'Evening Return & Arrival',
+      timeSlot: profile.workHoursEnd ? `${profile.workHoursEnd} (Return)` : '06:00 PM',
+      title: 'Post-Commute Decontamination & Air Cleaning',
+      recommendedAction:
+        'Wipe down your face and nasal area with water upon arriving home; change out of outdoor commuter clothes.',
+      reason:
+        'Fine and coarse particulates settle on clothing, skin, and hair, continuing to emit ultrafine particles indoors.',
+      aqiContext: `Evening traffic rush brings a secondary spike in vehicular NO2 and PM2.5.`,
+      personalBenefit:
+        'Stops transfer of outdoor soot and dust onto bed linen and living room furniture.',
+      environmentalBenefit: 'No direct ambient AQI reduction claimed.',
+      estimatedCost: 'Zero cost',
+      difficulty: 'Easy',
+      alternatives: ['Quick shower immediately after returning from a long two-wheeler commute.'],
+      completed: false,
+      skipped: false,
+    },
+    {
+      id: 'routine-exercise-recreation',
+      phase: 'exercise_recreation',
+      phaseTitle: 'Fitness & Physical Activity',
+      timeSlot: '07:15 PM',
+      title: exerciseAdvice.title,
+      recommendedAction: exerciseAdvice.action,
+      reason: exerciseAdvice.reason,
+      aqiContext: isAqiAvailable
+        ? `Evening AQI is around ${currentAqi}; heavy respiration multiplies particle intake tenfold.`
+        : 'Evening air quality data is unavailable; caution is advised for intense outdoor cardio.',
+      personalBenefit: exerciseAdvice.personalBenefit,
+      environmentalBenefit: exerciseAdvice.environmentalBenefit,
+      estimatedCost: exerciseAdvice.cost,
+      difficulty: exerciseAdvice.difficulty,
+      alternatives: exerciseAdvice.alternatives,
+      completed: false,
+      skipped: false,
+    },
+    {
+      id: 'routine-night-routine',
+      phase: 'night_routine',
+      phaseTitle: 'Night Sleep Sanctuary',
+      timeSlot: '09:30 PM',
+      title: 'Overnight Recovery & Bedroom Filtration',
+      recommendedAction: profile.hasAirPurifier
+        ? 'Position air purifier 3-5 feet from head of bed; set on quiet/medium continuous mode; close bedroom door.'
+        : 'Wet-mop bedroom floor 30 minutes before sleep to trap settled dust; ensure windows are fully latched.',
+      reason:
+        'We spend 7-8 continuous hours breathing bedroom air. Nighttime pollution levels often peak around midnight.',
+      aqiContext: `Overnight drop in wind speed concentrates ground-level pollutants until sunrise.`,
+      personalBenefit:
+        'Promotes uninterrupted restorative REM sleep and lowers nighttime airway inflammation.',
+      environmentalBenefit:
+        'Running modern BLDC purifiers uses less than 25-35 Watts of electricity.',
+      estimatedCost: profile.hasAirPurifier ? 'Nominal electricity (< ₹5 / night)' : 'Zero cost',
+      difficulty: 'Easy',
+      alternatives: [
+        'If no purifier, place a clean damp towel near the bedside draft or window border.',
+      ],
+      completed: false,
+      skipped: false,
+    },
+  ];
 
-  const exposureHoursAvoided = isHighPollution
-    ? isSevere
-      ? 4.5
-      : 2.5
-    : isAqiAvailable
-      ? 1.0
-      : 1.5;
+  const exposureHoursAvoided = computeExposureHoursAvoided(
+    isAqiAvailable,
+    isHighPollution,
+    isSevere
+  );
 
   const aqiString = isAqiAvailable
     ? `Current AQI is ${currentAqi} (${airQuality.current.category}).`
@@ -354,8 +371,8 @@ function getCommuteAdvice(
         cost: 'Low (~₹30 - ₹50 per reusable mask)',
         difficulty: 'Moderate',
         alternatives: [
-          'Switch to metro/subway rail for the longest stretch of your commute.',
-          'Take side streets rather than heavy truck bypass highways.',
+          'Switch to metro/subway rail for the longest stretch for comparatively lower estimated pollution exposure.',
+          'Prefer interior residential side streets over heavy truck bypass highways to minimize tailpipe exposure.',
         ],
       };
     } else {
@@ -396,7 +413,7 @@ function getCommuteAdvice(
     reason:
       'Bus terminals and underground stations often harbor high concentrations of brake dust and idle exhaust.',
     personalBenefit:
-      'Avoids driving stress and significantly reduces total personal exposure compared to walking on roadways.',
+      'Avoids driving stress and offers comparatively lower estimated pollution exposure than walking alongside busy roadways.',
     environmentalBenefit:
       'Public transit emits 70-85% less CO2e per passenger-km than a private automobile.',
     cost: 'Standard transit fare',

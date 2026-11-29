@@ -108,6 +108,48 @@ function createBoundedStream(
   });
 }
 
+function resolveEffectiveMaxBytes(rawMax: number | undefined): number {
+  if (
+    typeof rawMax === 'number' &&
+    !Number.isNaN(rawMax) &&
+    Number.isFinite(rawMax) &&
+    rawMax > 0
+  ) {
+    return Math.min(rawMax, ABSOLUTE_MAX_AI_RESPONSE_BYTES);
+  }
+  return DEFAULT_MAX_AI_RESPONSE_BYTES;
+}
+
+async function rejectOversizedContentLength(response: Response, maxBytes: number): Promise<void> {
+  const contentLengthHeader = response.headers.get('content-length');
+  if (!contentLengthHeader) return;
+
+  const contentLength = Number.parseInt(contentLengthHeader.trim(), 10);
+  if (Number.isNaN(contentLength) || contentLength <= maxBytes) return;
+
+  if (response.body) {
+    await response.body
+      .cancel(`Content-Length ${contentLength} exceeds maximum limit of ${maxBytes} bytes`)
+      .catch(() => undefined);
+  }
+  throw new BoundedResponseSizeError(
+    `Provider response exceeded maximum allowed size of ${maxBytes} bytes (Content-Length: ${contentLength})`,
+    maxBytes,
+    contentLength
+  );
+}
+
+function attachResponseUrl(boundedResponse: Response, originalUrl: string): void {
+  try {
+    Object.defineProperty(boundedResponse, 'url', {
+      value: originalUrl,
+      configurable: true,
+    });
+  } catch {
+    // Ignore in environments where url cannot be redefined
+  }
+}
+
 /**
  * Creates a bounded custom fetch implementation that:
  * 1. Preserves request methods, headers, bodies, and AbortSignals.
@@ -124,42 +166,19 @@ function createBoundedStream(
 export function createBoundedFetch(
   options: BoundedFetchOptions = {}
 ): (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> {
-  const fetchImpl = options.customFetch || globalThis.fetch;
+  const fetchImpl = options.customFetch ?? globalThis.fetch;
 
   return async function boundedFetch(
     input: RequestInfo | URL,
     init?: RequestInit
   ): Promise<Response> {
-    const rawMax = options.maxBytes ?? getMaxAIResponseBytes();
-    const maxBytes =
-      typeof rawMax === 'number' && !Number.isNaN(rawMax) && Number.isFinite(rawMax) && rawMax > 0
-        ? Math.min(rawMax, ABSOLUTE_MAX_AI_RESPONSE_BYTES)
-        : DEFAULT_MAX_AI_RESPONSE_BYTES;
+    const maxBytes = resolveEffectiveMaxBytes(options.maxBytes ?? getMaxAIResponseBytes());
 
     // 1. Pass request through with full fidelity (method, headers, body, signal)
     const response = await fetchImpl(input, init);
 
     // 2. Early Content-Length check (handles both 2xx and error responses)
-    const contentLengthHeader = response.headers.get('content-length');
-    if (contentLengthHeader) {
-      const contentLength = Number.parseInt(contentLengthHeader.trim(), 10);
-      if (!Number.isNaN(contentLength) && contentLength > maxBytes) {
-        if (response.body) {
-          try {
-            await response.body.cancel(
-              `Content-Length ${contentLength} exceeds maximum limit of ${maxBytes} bytes`
-            );
-          } catch {
-            // Ignore cancellation error
-          }
-        }
-        throw new BoundedResponseSizeError(
-          `Provider response exceeded maximum allowed size of ${maxBytes} bytes (Content-Length: ${contentLength})`,
-          maxBytes,
-          contentLength
-        );
-      }
-    }
+    await rejectOversizedContentLength(response, maxBytes);
 
     // 3. If no body (e.g. 204 No Content, 304), return directly
     if (!response.body) {
@@ -168,23 +187,12 @@ export function createBoundedFetch(
 
     // 4. Wrap body in streaming size limiter (catches missing or inaccurate Content-Length)
     const boundedBody = createBoundedStream(response.body, maxBytes);
-
     const boundedResponse = new Response(boundedBody, {
       status: response.status,
       statusText: response.statusText,
       headers: response.headers,
     });
-
-    // Preserve response URL property
-    try {
-      Object.defineProperty(boundedResponse, 'url', {
-        value: response.url,
-        configurable: true,
-      });
-    } catch {
-      // Ignore in environments where url cannot be redefined
-    }
-
+    attachResponseUrl(boundedResponse, response.url);
     return boundedResponse;
   };
 }

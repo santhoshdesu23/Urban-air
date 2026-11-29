@@ -28,7 +28,7 @@ export function SustainabilityView() {
 
       {/* Honest Scientific Disclaimer */}
       <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700 flex items-start gap-3">
-        <Info className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+        <Info className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
         <div>
           <strong className="text-slate-900">Atmospheric Impact Realism: </strong>
           Individual behavioral changes avoid personal exposure and reduce your household’s carbon
@@ -39,13 +39,14 @@ export function SustainabilityView() {
       </div>
 
       {/* Category Filter Pills */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Sustainable category filters">
         <button
           type="button"
+          aria-pressed={selectedFilter === 'all'}
           onClick={() => setSelectedFilter('all')}
-          className={`rounded-2xl border px-4 py-2 text-xs font-bold transition ${
+          className={`rounded-2xl border px-4 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1 ${
             selectedFilter === 'all'
-              ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+              ? 'border-emerald-700 bg-emerald-700 text-white shadow-xs'
               : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
@@ -54,38 +55,41 @@ export function SustainabilityView() {
 
         <button
           type="button"
+          aria-pressed={selectedFilter === 'transport'}
           onClick={() => setSelectedFilter('transport')}
-          className={`flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-xs font-bold transition ${
+          className={`flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1 ${
             selectedFilter === 'transport'
-              ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+              ? 'border-emerald-700 bg-emerald-700 text-white shadow-xs'
               : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
-          <Car className="h-3.5 w-3.5" /> Clean Transportation
+          <Car className="h-3.5 w-3.5" aria-hidden="true" /> Clean Transportation
         </button>
 
         <button
           type="button"
+          aria-pressed={selectedFilter === 'energy'}
           onClick={() => setSelectedFilter('energy')}
-          className={`flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-xs font-bold transition ${
+          className={`flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1 ${
             selectedFilter === 'energy'
-              ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+              ? 'border-emerald-700 bg-emerald-700 text-white shadow-xs'
               : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
-          <Zap className="h-3.5 w-3.5" /> Household Energy & Cooking
+          <Zap className="h-3.5 w-3.5" aria-hidden="true" /> Household Energy & Cooking
         </button>
 
         <button
           type="button"
+          aria-pressed={selectedFilter === 'community'}
           onClick={() => setSelectedFilter('community')}
-          className={`flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-xs font-bold transition ${
+          className={`flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1 ${
             selectedFilter === 'community'
-              ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+              ? 'border-emerald-700 bg-emerald-700 text-white shadow-xs'
               : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
-          <Users className="h-3.5 w-3.5" /> Community & Anti-Burning
+          <Users className="h-3.5 w-3.5" aria-hidden="true" /> Community & Anti-Burning
         </button>
       </div>
 
@@ -100,9 +104,15 @@ export function SustainabilityView() {
               {/* Header Badge */}
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <span className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-lg">
-                  {item.category === 'transport' && <Car className="h-3 w-3" />}
-                  {item.category === 'energy' && <Zap className="h-3 w-3" />}
-                  {item.category === 'community' && <Users className="h-3 w-3" />}
+                  {item.category === 'transport' ? (
+                    <Car className="h-3 w-3" aria-hidden="true" />
+                  ) : null}
+                  {item.category === 'energy' ? (
+                    <Zap className="h-3 w-3" aria-hidden="true" />
+                  ) : null}
+                  {item.category === 'community' ? (
+                    <Users className="h-3 w-3" aria-hidden="true" />
+                  ) : null}
                   {item.category}
                 </span>
 
@@ -132,7 +142,7 @@ export function SustainabilityView() {
               {/* Verified Environmental Impact */}
               <div className="mt-4 rounded-2xl bg-emerald-50/50 border border-emerald-100 p-3.5 text-xs">
                 <div className="flex items-center gap-1.5 font-bold text-emerald-900">
-                  <TrendingDown className="h-4 w-4 text-emerald-700" />
+                  <TrendingDown className="h-4 w-4 text-emerald-700" aria-hidden="true" />
                   Estimated Environmental Avoidance:
                 </div>
                 <div className="mt-1 font-bold text-slate-900">
@@ -147,9 +157,12 @@ export function SustainabilityView() {
               <div className="mt-4">
                 <span className="text-xs font-bold text-slate-800">Practical Action Steps:</span>
                 <ul className="mt-2 space-y-1.5 text-xs text-slate-600">
-                  {item.practicalSteps.map((step, idx) => (
-                    <li key={idx} className="flex items-start gap-2">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                  {item.practicalSteps.map((step) => (
+                    <li key={`${item.id}-${step}`} className="flex items-start gap-2">
+                      <CheckCircle2
+                        className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
                       <span>{step}</span>
                     </li>
                   ))}
@@ -158,8 +171,8 @@ export function SustainabilityView() {
             </div>
 
             {/* Assumptions & Limitations Footer */}
-            <div className="mt-5 border-t border-slate-100 pt-3 text-[11px] text-slate-400">
-              <strong className="text-slate-600">Assumptions & Caveats:</strong>{' '}
+            <div className="mt-5 border-t border-slate-100 pt-3 text-[11px] text-slate-600">
+              <strong className="text-slate-800">Assumptions &amp; Caveats:</strong>{' '}
               {item.limitationsAndAssumptions}
             </div>
           </article>

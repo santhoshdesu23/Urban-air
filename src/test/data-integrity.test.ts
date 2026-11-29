@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   OpenMeteoAirQualityProvider,
   sanitizeConcentration,
@@ -10,7 +10,13 @@ import {
   calculateCPCBSubIndex,
   getCPCBCategory,
 } from '@/lib/air-quality/cpcb';
-import { getUSEPACategory, getEuropeanCategory, getAQIColor } from '@/lib/air-quality/standards';
+import {
+  getUSEPACategory,
+  getEuropeanCategory,
+  getAQIColor,
+  getStandardAdvisory,
+  getStandardHealthImplication,
+} from '@/lib/air-quality/standards';
 
 function createMockApiResponse(
   overrides?: Partial<OpenMeteoApiResponse['hourly']>
@@ -291,5 +297,68 @@ describe('Data Integrity & Zero Fabricated Values Suite', () => {
 
     const unavailColor = getAQIColor('Unavailable');
     expect(unavailColor.hex).toBe('#64748b');
+  });
+
+  // 17. Cache correctness, coordinate alias isolation & bounded FIFO eviction
+  describe('Provider Cache Hit/Miss, Multi-Input Key Isolation & Bounded FIFO Eviction', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('17. serves cached coordinate payload across city aliases without mixing city names', async () => {
+      const cacheProvider = new OpenMeteoAirQualityProvider();
+      const raw = createMockApiResponse();
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(JSON.stringify(raw), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+
+      const first = await cacheProvider.fetchAirQuality(28.6139, 77.209, 'New Delhi', 'India');
+      const second = await cacheProvider.fetchAirQuality(
+        28.6139,
+        77.209,
+        'Connaught Place',
+        'India'
+      );
+
+      // Upstream API called only once for identical rounded coordinates
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(first.location.name).toBe('New Delhi');
+      expect(second.location.name).toBe('Connaught Place');
+      expect(second.summaryText).toContain('Connaught Place');
+      expect(cacheProvider.getCacheSize()).toBe(1);
+    });
+
+    it('18. bounds in-memory cache with FIFO eviction at 200 entries and supports clearCache()', async () => {
+      const cacheProvider = new OpenMeteoAirQualityProvider();
+      const raw = createMockApiResponse();
+      vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+        Promise.resolve(
+          new Response(JSON.stringify(raw), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+      );
+
+      for (let i = 0; i < 205; i++) {
+        await cacheProvider.fetchAirQuality(10 + i * 0.01, 70, `City-${i}`, 'India');
+      }
+
+      expect(cacheProvider.getCacheSize()).toBe(200);
+      cacheProvider.clearCache();
+      expect(cacheProvider.getCacheSize()).toBe(0);
+    });
+
+    it('19. returns standard-aligned health implications and advisories for US EPA and EAQI', () => {
+      expect(getStandardHealthImplication('US_EPA', 'Unhealthy', 'CPCB fallback')).toContain(
+        'respiratory discomfort'
+      );
+      expect(getStandardAdvisory('EUROPEAN', 'Poor', 'PM10', 'CPCB fallback')).toContain('PM10');
+      expect(getAQIColor('Satisfactory').textClass).toBe('text-lime-800');
+      expect(getAQIColor('Good').badgeClass).toContain('text-emerald-900');
+    });
   });
 });

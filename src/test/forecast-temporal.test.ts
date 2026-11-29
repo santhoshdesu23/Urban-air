@@ -36,9 +36,22 @@ function createMockTemporalResponse(
   };
 }
 
-describe('BreatheWise — Forecast Temporal Resolution & Timestamp Accuracy Audit Suite', () => {
-  const provider = new OpenMeteoAirQualityProvider();
+const provider = new OpenMeteoAirQualityProvider();
 
+function buildHourlyEpochSeconds(
+  nowEpochMs: number,
+  startOffsetSteps: number,
+  endOffsetSteps: number,
+  stepHours: number = 1
+): number[] {
+  const times: number[] = [];
+  for (let i = startOffsetSteps; i <= endOffsetSteps; i++) {
+    times.push(Math.round((nowEpochMs + i * stepHours * 3600000) / 1000));
+  }
+  return times;
+}
+
+describe('Forecast Temporal Resolution — Native Model Domains & Intervals', () => {
   // --------------------------------------------------------------------------
   // 1 & 2. NATIVE MODEL RESOLUTION: CAMS EUROPE VS CAMS GLOBAL
   // --------------------------------------------------------------------------
@@ -82,7 +95,9 @@ describe('BreatheWise — Forecast Temporal Resolution & Timestamp Accuracy Audi
     expect(isNativeModelTimestep(step02, 'cams_global')).toBe(false);
     expect(isNativeModelTimestep(step04, 'cams_global')).toBe(false);
   });
+});
 
+describe('Forecast Temporal Resolution — Timestamp Parsing, Intervals & Deduplication', () => {
   // --------------------------------------------------------------------------
   // 4, 5, 6, 7, 8. TIMESTAMP PARSING, IRREGULAR INTERVALS, NULLS, SORTS
   // --------------------------------------------------------------------------
@@ -222,7 +237,9 @@ describe('BreatheWise — Forecast Temporal Resolution & Timestamp Accuracy Audi
     expect(selection.dataStatus).toBe('stale');
     expect(selection.modelAgeMinutes).toBeGreaterThan(1440);
   });
+});
 
+describe('Forecast Temporal Resolution — Timezones, DST & Calendar Boundaries', () => {
   // --------------------------------------------------------------------------
   // 13, 14, 15, 16, 17, 18. TIMEZONE, DST & CALENDAR BOUNDARIES
   // --------------------------------------------------------------------------
@@ -318,17 +335,16 @@ describe('BreatheWise — Forecast Temporal Resolution & Timestamp Accuracy Audi
     expect(dateFormatter.format(new Date(epochDec31))).toBe('2026-12-31');
     expect(dateFormatter.format(new Date(epochJan01))).toBe('2027-01-01');
   });
+});
 
+describe('Forecast Temporal Resolution — Horizons, Outlook & Provenance Disclosure', () => {
   // --------------------------------------------------------------------------
   // 19, 20, 21. ELAPSED TIME HORIZONS (24H, 48H) & 5-DAY OUTLOOK
   // --------------------------------------------------------------------------
   it('19. filters 24-hour forecast based on actual elapsed time (not fixed array index)', () => {
     const now = 1700000000000;
     // Generate 72 hours of data at 3-hour intervals (Global CAMS spacing)
-    const times: number[] = [];
-    for (let i = -8; i <= 24; i++) {
-      times.push(Math.round((now + i * 3 * 3600000) / 1000));
-    }
+    const times = buildHourlyEpochSeconds(now, -8, 24, 3);
 
     const raw = createMockTemporalResponse(times);
     const result = provider.normalizeResponse(raw, 'Delhi', 'India', now);
@@ -345,10 +361,7 @@ describe('BreatheWise — Forecast Temporal Resolution & Timestamp Accuracy Audi
 
   it('20. filters 48-hour forecast based on actual elapsed time', () => {
     const now = 1700000000000;
-    const times: number[] = [];
-    for (let i = -24; i <= 72; i++) {
-      times.push(Math.round((now + i * 3600000) / 1000));
-    }
+    const times = buildHourlyEpochSeconds(now, -24, 72);
 
     const raw = createMockTemporalResponse(times);
     const result = provider.normalizeResponse(raw, 'Delhi', 'India', now);
@@ -359,11 +372,8 @@ describe('BreatheWise — Forecast Temporal Resolution & Timestamp Accuracy Audi
 
   it('21. produces up to 5 local calendar day outlook groups using location timezone', () => {
     const now = 1700000000000;
-    const times: number[] = [];
     // 5 days of hourly data (120 hours)
-    for (let i = -24; i <= 120; i++) {
-      times.push(Math.round((now + i * 3600000) / 1000));
-    }
+    const times = buildHourlyEpochSeconds(now, -24, 120);
 
     const raw = createMockTemporalResponse(times);
     const result = provider.normalizeResponse(raw, 'Delhi', 'India', now);
@@ -381,10 +391,7 @@ describe('BreatheWise — Forecast Temporal Resolution & Timestamp Accuracy Audi
   // --------------------------------------------------------------------------
   it('22. handles missing forecast samples safely without inventing points or crashing', () => {
     const now = 1700000000000;
-    const times: number[] = [];
-    for (let i = -24; i <= 24; i++) {
-      times.push(Math.round((now + i * 3600000) / 1000));
-    }
+    const times = buildHourlyEpochSeconds(now, -24, 24);
 
     // Pass nulls for future PM2.5 samples
     const pm25 = times.map((_, idx) => (idx > 28 ? null : 95));
@@ -399,10 +406,7 @@ describe('BreatheWise — Forecast Temporal Resolution & Timestamp Accuracy Audi
 
   it('23. tracks native model coverage count separately from interpolated sample count', () => {
     const now = 1700000000000;
-    const times: number[] = [];
-    for (let i = -23; i <= 24; i++) {
-      times.push(Math.round((now + i * 3600000) / 1000));
-    }
+    const times = buildHourlyEpochSeconds(now, -23, 24);
 
     const raw = createMockTemporalResponse(times);
     const result = provider.normalizeResponse(raw, 'Delhi', 'India', now);
@@ -418,10 +422,7 @@ describe('BreatheWise — Forecast Temporal Resolution & Timestamp Accuracy Audi
 
   it('24. never presents model coverage as official CPCB station observations', () => {
     const now = 1700000000000;
-    const times: number[] = [];
-    for (let i = -24; i <= 24; i++) {
-      times.push(Math.round((now + i * 3600000) / 1000));
-    }
+    const times = buildHourlyEpochSeconds(now, -24, 24);
 
     const raw = createMockTemporalResponse(times);
     const result = provider.normalizeResponse(raw, 'Delhi', 'India', now);

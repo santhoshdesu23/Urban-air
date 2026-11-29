@@ -1,6 +1,6 @@
 import 'server-only';
-import net from 'net';
-import crypto from 'crypto';
+import net from 'node:net';
+import crypto from 'node:crypto';
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
 import { ipAddress } from '@vercel/functions';
@@ -101,11 +101,28 @@ export interface RateLimitCheckResult {
   reason?: string;
 }
 
+/**
+ * Maximum number of concurrent rate-limit identity buckets kept in the local
+ * development / offline fallback store. Prevents unbounded memory growth without
+ * evicting active identities or allowing identity-rotation limit resets.
+ */
+export const MAX_LOCAL_MEMORY_STORE_ENTRIES = 1000;
+const LOCAL_MEMORY_CLEANUP_INTERVAL_OPS = 64;
+
 // In-Memory sliding-window store strictly for offline local dev/testing when Upstash is unconfigured
 interface MemoryWindowEntry {
   timestamps: number[];
+  expiresAt: number;
 }
 const localMemoryStore = new Map<string, MemoryWindowEntry>();
+let localMemoryOperationCount = 0;
+
+/**
+ * Returns the current number of entries held in the local fallback store.
+ */
+export function getLocalMemoryStoreSize(): number {
+  return localMemoryStore.size;
+}
 
 /**
  * Determines whether the code is executing in a deployed environment (Vercel Preview/Production or NODE_ENV=production).
@@ -176,12 +193,9 @@ export function derivePseudonymousIdentifier(clientIp: string, secret: string): 
  */
 export function getClientIp(request: Request | NextRequest): string | null {
   // 1. Primary: Use Vercel's official ipAddress helper (inspects x-real-ip injected by Vercel edge)
-  let ip = ipAddress(request);
-
   // 2. Secondary check for x-real-ip header directly
-  if (!ip) {
-    ip = request.headers.get('x-real-ip') ?? undefined;
-  }
+  let ip: string | undefined = ipAddress(request);
+  ip ??= request.headers.get('x-real-ip') ?? undefined;
 
   // 3. Deployed environment check: strict validation without untrusted fallbacks
   if (isDeployedEnvironment()) {
@@ -325,6 +339,18 @@ function makeFailClosedResult(
 }
 
 /**
+ * Removes all expired entries whose sliding window has completely elapsed.
+ * Bounded O(N) sweep (N <= MAX_LOCAL_MEMORY_STORE_ENTRIES) without timers.
+ */
+function pruneExpiredLocalMemoryEntries(now: number): void {
+  for (const [entryKey, entry] of localMemoryStore.entries()) {
+    if (entry.expiresAt <= now || entry.timestamps.length === 0) {
+      localMemoryStore.delete(entryKey);
+    }
+  }
+}
+
+/**
  * Fallback sliding-window implementation for local development and offline unit tests.
  */
 function checkLocalMemoryRateLimit(
@@ -336,9 +362,22 @@ function checkLocalMemoryRateLimit(
   const now = Date.now();
   const windowStart = now - config.windowMs;
 
+  localMemoryOperationCount += 1;
+  if (localMemoryOperationCount >= LOCAL_MEMORY_CLEANUP_INTERVAL_OPS) {
+    localMemoryOperationCount = 0;
+    pruneExpiredLocalMemoryEntries(now);
+  }
+
   let entry = localMemoryStore.get(key);
   if (!entry) {
-    entry = { timestamps: [] };
+    if (localMemoryStore.size >= MAX_LOCAL_MEMORY_STORE_ENTRIES) {
+      pruneExpiredLocalMemoryEntries(now);
+    }
+    if (localMemoryStore.size >= MAX_LOCAL_MEMORY_STORE_ENTRIES) {
+      // Never evict active identities; fail closed for new identities when full.
+      return makeFailClosedResult(config, 'local_memory_capacity_exhausted', false);
+    }
+    entry = { timestamps: [], expiresAt: now + config.windowMs };
     localMemoryStore.set(key, entry);
   }
 
@@ -349,6 +388,8 @@ function checkLocalMemoryRateLimit(
   if (isAllowed) {
     entry.timestamps.push(now);
   }
+  const latestTimestamp = entry.timestamps[entry.timestamps.length - 1] ?? now;
+  entry.expiresAt = latestTimestamp + config.windowMs;
 
   const remaining = Math.max(0, config.limit - entry.timestamps.length);
   const oldestTimestamp = entry.timestamps[0] ?? now;
@@ -401,6 +442,64 @@ function checkLocalMemoryRateLimit(
  * - Exceeded rate limit -> 429
  * - Verified under-limit decision -> 200 (allowed)
  */
+async function queryUpstashLimiter(
+  endpoint: ProtectedEndpoint,
+  config: EndpointLimitConfig,
+  pseudonymousId: string,
+  isDeployed: boolean
+): Promise<RateLimitCheckResult> {
+  const limiter = getUpstashLimiter(endpoint);
+  if (!limiter) {
+    return makeFailClosedResult(config, 'limiter_init_failure', isDeployed);
+  }
+
+  try {
+    const response = await limiter.limit(pseudonymousId);
+
+    // CRITICAL: Explicitly detect Upstash SDK timeout
+    if (response.reason === 'timeout') {
+      return makeFailClosedResult(config, 'upstash_timeout', true);
+    }
+
+    const retryAfterSeconds = Math.max(1, Math.ceil((response.reset - Date.now()) / 1000));
+    const headers: Record<string, string> = {
+      'X-RateLimit-Limit': String(response.limit),
+      'X-RateLimit-Remaining': String(Math.max(0, response.remaining)),
+      'X-RateLimit-Reset': String(Math.ceil(response.reset / 1000)),
+    };
+
+    if (!response.success) {
+      headers['Retry-After'] = String(retryAfterSeconds);
+      return {
+        success: false,
+        status: 429,
+        errorCode: 'RATE_LIMIT_EXCEEDED',
+        errorMessage: config.errorMessage,
+        limit: response.limit,
+        remaining: 0,
+        reset: response.reset,
+        retryAfterSeconds,
+        headers,
+        isDistributed: true,
+        reason: response.reason ?? 'rate_limited',
+      };
+    }
+
+    return {
+      success: true,
+      status: 200,
+      limit: response.limit,
+      remaining: response.remaining,
+      reset: response.reset,
+      retryAfterSeconds: 0,
+      headers,
+      isDistributed: true,
+    };
+  } catch (err: unknown) {
+    return makeFailClosedResult(config, err instanceof Error ? err.message : 'redis_error', true);
+  }
+}
+
 export async function checkRateLimit(
   request: Request | NextRequest,
   endpoint: ProtectedEndpoint
@@ -408,94 +507,31 @@ export async function checkRateLimit(
   const config = ENDPOINT_RATE_LIMITS[endpoint];
   const isDeployed = isDeployedEnvironment();
 
-  // 1. Identify client IP safely
   const clientIp = getClientIp(request);
   if (!clientIp) {
-    // Missing or invalid trusted IP in deployed environment
     return makeFailClosedResult(config, 'missing_trusted_client_ip', isDeployed);
   }
 
-  // 2. Derive HMAC-SHA256 pseudonymized identifier
   const hashSecret = getHashSecret();
   if (!hashSecret) {
-    // Missing required HMAC secret in deployed environment
     return makeFailClosedResult(config, 'missing_hash_secret', isDeployed);
   }
 
   const pseudonymousId = derivePseudonymousIdentifier(clientIp, hashSecret);
 
-  // 3. Check for partial Upstash configuration (invalid state)
   if (hasPartialUpstashConfig()) {
     return makeFailClosedResult(config, 'partial_upstash_configuration', isDeployed);
   }
 
-  // 4. Deployed environment credential check
   const isUpstashConfigured = hasUpstashRedisConfigured() || Boolean(sharedRedisClient);
   if (isDeployed && !isUpstashConfigured) {
-    // In-memory fallback strictly disallowed in deployed environments
     return makeFailClosedResult(config, 'missing_deployed_credentials', true);
   }
 
-  // 5. Query Upstash Redis (when configured or when a test client is injected)
   if (isUpstashConfigured) {
-    const limiter = getUpstashLimiter(endpoint);
-    if (!limiter) {
-      return makeFailClosedResult(config, 'limiter_init_failure', isDeployed);
-    }
-
-    try {
-      const response = await limiter.limit(pseudonymousId);
-
-      // CRITICAL: Explicitly detect Upstash SDK timeout
-      // Upstash SDK returns reason: "timeout" when its internal timer expires.
-      // A timeout MUST NEVER be interpreted as a verified rate-limit decision!
-      if (response.reason === 'timeout') {
-        return makeFailClosedResult(config, 'upstash_timeout', true);
-      }
-
-      const retryAfterSeconds = Math.max(1, Math.ceil((response.reset - Date.now()) / 1000));
-
-      const headers: Record<string, string> = {
-        'X-RateLimit-Limit': String(response.limit),
-        'X-RateLimit-Remaining': String(Math.max(0, response.remaining)),
-        'X-RateLimit-Reset': String(Math.ceil(response.reset / 1000)),
-      };
-
-      if (!response.success) {
-        headers['Retry-After'] = String(retryAfterSeconds);
-        return {
-          success: false,
-          status: 429,
-          errorCode: 'RATE_LIMIT_EXCEEDED',
-          errorMessage: config.errorMessage,
-          limit: response.limit,
-          remaining: 0,
-          reset: response.reset,
-          retryAfterSeconds,
-          headers,
-          isDistributed: true,
-          reason: response.reason ?? 'rate_limited',
-        };
-      }
-
-      return {
-        success: true,
-        status: 200,
-        limit: response.limit,
-        remaining: response.remaining,
-        reset: response.reset,
-        retryAfterSeconds: 0,
-        headers,
-        isDistributed: true,
-      };
-    } catch (err: unknown) {
-      // Redis authentication error, connection failure, network timeout, or malformed response
-      // Fail closed immediately: never execute expensive route work when decision cannot be verified
-      return makeFailClosedResult(config, err instanceof Error ? err.message : 'redis_error', true);
-    }
+    return queryUpstashLimiter(endpoint, config, pseudonymousId, isDeployed);
   }
 
-  // 6. Local development without deployment: permitted in-memory sliding window fallback
   return checkLocalMemoryRateLimit(endpoint, pseudonymousId);
 }
 
@@ -547,6 +583,7 @@ export function resetRateLimiter(endpoint?: ProtectedEndpoint): void {
     upstashLimiters.delete(endpoint);
   } else {
     localMemoryStore.clear();
+    localMemoryOperationCount = 0;
     for (const cache of ephemeralCaches.values()) {
       cache.clear();
     }

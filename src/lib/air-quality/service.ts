@@ -59,7 +59,7 @@ export const PRESET_LOCATIONS: PresetLocation[] = [
 
 export class AirQualityService {
   private static instance: AirQualityService;
-  private provider = new OpenMeteoAirQualityProvider();
+  private readonly provider = new OpenMeteoAirQualityProvider();
 
   public static getInstance(): AirQualityService {
     if (!AirQualityService.instance) {

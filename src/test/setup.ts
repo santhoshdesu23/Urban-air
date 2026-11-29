@@ -21,3 +21,12 @@ process.env.RATE_LIMIT_HASH_SECRET = 'test-environment-dummy-hash-secret-32ch';
 beforeEach(() => {
   resetRateLimiter();
 });
+
+// JSDOM does not implement ResizeObserver (required by Recharts ResponsiveContainer in component tests)
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}

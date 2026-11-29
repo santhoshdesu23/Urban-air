@@ -1,7 +1,12 @@
-import { AQICategoryUSEPA, AQICategoryEuropean, AQIStandard } from '@/types/air-quality';
+import {
+  AQICategoryUSEPA,
+  AQICategoryEuropean,
+  AQIStandard,
+  DominantPollutant,
+} from '@/types/air-quality';
 
 export function getUSEPACategory(aqi: number | null | undefined): AQICategoryUSEPA | 'Unavailable' {
-  if (aqi === null || aqi === undefined || isNaN(aqi) || !isFinite(aqi) || aqi < 0) {
+  if (aqi === null || aqi === undefined || Number.isNaN(aqi) || !Number.isFinite(aqi) || aqi < 0) {
     return 'Unavailable';
   }
   if (aqi <= 50) return 'Good';
@@ -15,7 +20,13 @@ export function getUSEPACategory(aqi: number | null | undefined): AQICategoryUSE
 export function getEuropeanCategory(
   index: number | null | undefined
 ): AQICategoryEuropean | 'Unavailable' {
-  if (index === null || index === undefined || isNaN(index) || !isFinite(index) || index <= 0) {
+  if (
+    index === null ||
+    index === undefined ||
+    Number.isNaN(index) ||
+    !Number.isFinite(index) ||
+    index <= 0
+  ) {
     return 'Unavailable';
   }
   if (index <= 1) return 'Good';
@@ -39,7 +50,7 @@ export const STANDARDS_INFO: Record<AQIStandard, StandardMeta> = {
     standard: 'CPCB',
     fullName: 'Indian National Air Quality Index (NAQI)',
     governingBody: 'Central Pollution Control Board (MoEFCC, India)',
-    scaleDescription: '0 - 500+ scale divided into 6 distinct color-coded health bands',
+    scaleDescription: '0 - 500 scale divided into 6 distinct health bands',
     maxHealthyThreshold: 100, // Satisfactory or better
   },
   US_EPA: {
@@ -58,24 +69,31 @@ export const STANDARDS_INFO: Record<AQIStandard, StandardMeta> = {
   },
 };
 
-export function getAQIColor(category: string | null | undefined): {
+export interface AQIColorStyle {
   hex: string;
   bgClass: string;
   textClass: string;
+  badgeClass: string;
   badgeVariant: 'good' | 'satisfactory' | 'moderate' | 'poor' | 'veryPoor' | 'severe';
-} {
+}
+
+/**
+ * Returns WCAG 2.2 AA contrast-safe styles alongside semantic hex accents for charts.
+ * Always use `textClass` / `badgeClass` for readable text instead of bright accent hex colors.
+ */
+export function getAQIColor(category: string | null | undefined): AQIColorStyle {
   if (!category) {
     return {
       hex: '#64748b',
       bgClass: 'bg-slate-100 text-slate-800 border-slate-300',
-      textClass: 'text-slate-600',
+      textClass: 'text-slate-700',
+      badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
       badgeVariant: 'moderate',
     };
   }
 
   const normalized = category.toLowerCase();
 
-  // Explicit handling for missing/unavailable/insufficient categories (Neutral Slate)
   if (
     normalized.includes('unavailable') ||
     normalized.includes('insufficient') ||
@@ -85,56 +103,125 @@ export function getAQIColor(category: string | null | undefined): {
     return {
       hex: '#64748b',
       bgClass: 'bg-slate-100 text-slate-800 border-slate-300',
-      textClass: 'text-slate-600',
+      textClass: 'text-slate-700',
+      badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
       badgeVariant: 'moderate',
     };
   }
 
   if (normalized.includes('good')) {
     return {
-      hex: '#10b981',
-      bgClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-      textClass: 'text-emerald-700',
+      hex: '#047857', // emerald-700 (5.48:1 on white)
+      bgClass: 'bg-emerald-50 text-emerald-900 border-emerald-300',
+      textClass: 'text-emerald-800',
+      badgeClass: 'bg-emerald-50 text-emerald-900 border-emerald-300',
       badgeVariant: 'good',
     };
   }
   if (normalized.includes('satisfactory') || normalized.includes('fair')) {
     return {
-      hex: '#84cc16',
-      bgClass: 'bg-lime-50 text-lime-800 border-lime-200',
-      textClass: 'text-lime-700',
+      hex: '#3f6212', // lime-800 (6.89:1 on white)
+      bgClass: 'bg-lime-50 text-lime-900 border-lime-300',
+      textClass: 'text-lime-800',
+      badgeClass: 'bg-lime-50 text-lime-900 border-lime-300',
       badgeVariant: 'satisfactory',
     };
   }
   if (normalized.includes('moderate') || normalized.includes('sensitive')) {
     return {
-      hex: '#f59e0b',
-      bgClass: 'bg-amber-50 text-amber-800 border-amber-200',
-      textClass: 'text-amber-700',
+      hex: '#b45309', // amber-700 (5.02:1 on white)
+      bgClass: 'bg-amber-50 text-amber-900 border-amber-300',
+      textClass: 'text-amber-800',
+      badgeClass: 'bg-amber-50 text-amber-900 border-amber-300',
       badgeVariant: 'moderate',
     };
   }
   if (normalized === 'poor' || normalized.includes('unhealthy')) {
     return {
-      hex: '#f97316',
-      bgClass: 'bg-orange-50 text-orange-800 border-orange-200',
-      textClass: 'text-orange-700',
+      hex: '#c2410c', // orange-700 (5.18:1 on white)
+      bgClass: 'bg-orange-50 text-orange-900 border-orange-300',
+      textClass: 'text-orange-800',
+      badgeClass: 'bg-orange-50 text-orange-900 border-orange-300',
       badgeVariant: 'poor',
     };
   }
   if (normalized.includes('very poor') || normalized.includes('very unhealthy')) {
     return {
-      hex: '#ef4444',
-      bgClass: 'bg-rose-50 text-rose-800 border-rose-200',
-      textClass: 'text-rose-700',
+      hex: '#b91c1c', // red-700 (6.47:1 on white)
+      bgClass: 'bg-rose-50 text-rose-900 border-rose-300',
+      textClass: 'text-rose-800',
+      badgeClass: 'bg-rose-50 text-rose-900 border-rose-300',
       badgeVariant: 'veryPoor',
     };
   }
   // Severe / Hazardous / Extremely Poor
   return {
-    hex: '#7e22ce',
-    bgClass: 'bg-purple-50 text-purple-900 border-purple-300',
-    textClass: 'text-purple-700',
+    hex: '#6b21a8', // purple-800 (8.36:1 on white)
+    bgClass: 'bg-purple-50 text-purple-950 border-purple-300',
+    textClass: 'text-purple-900',
+    badgeClass: 'bg-purple-50 text-purple-950 border-purple-300',
     badgeVariant: 'severe',
   };
+}
+
+/**
+ * Returns standard-aligned health implications when viewing US EPA or European EAQI,
+ * avoiding silently showing CPCB messages under non-CPCB index values.
+ */
+export function getStandardHealthImplication(
+  standard: AQIStandard,
+  category: string,
+  cpcbHealthImplication: string
+): string {
+  if (standard === 'CPCB') {
+    return cpcbHealthImplication;
+  }
+
+  const normalized = category.toLowerCase();
+  if (normalized.includes('unavailable') || normalized.includes('insufficient')) {
+    return `${STANDARDS_INFO[standard].fullName} data is currently unavailable for this coordinate.`;
+  }
+  if (normalized.includes('good') || normalized.includes('fair')) {
+    return 'Minimal health impact under normal ambient exposure. Suitable for outdoor activities.';
+  }
+  if (normalized.includes('moderate') || normalized.includes('sensitive')) {
+    return 'Active children, older adults, and people with respiratory disease should reduce prolonged outdoor exertion.';
+  }
+  if (normalized === 'poor' || normalized.includes('unhealthy')) {
+    return 'Everyone may begin to experience respiratory discomfort; sensitive groups should avoid prolonged outdoor exertion.';
+  }
+  if (normalized.includes('very poor') || normalized.includes('very unhealthy')) {
+    return 'High likelihood of respiratory irritation across the general population; minimize outdoor exposure.';
+  }
+  return 'Emergency-level pollutant concentrations; remain indoors with filtration active.';
+}
+
+/**
+ * Returns standard-aligned behavioral advisory when switching across CPCB, US EPA, and European EAQI.
+ */
+export function getStandardAdvisory(
+  standard: AQIStandard,
+  category: string,
+  dominant: DominantPollutant | null,
+  cpcbAdvisory: string
+): string {
+  if (standard === 'CPCB') {
+    return cpcbAdvisory;
+  }
+
+  const pollutantLabel = dominant ?? 'particulate pollutants';
+  const normalized = category.toLowerCase();
+  if (normalized.includes('unavailable') || normalized.includes('insufficient')) {
+    return `Index data under the ${STANDARDS_INFO[standard].fullName} is unavailable. Inspect the individual pollutant breakdown below.`;
+  }
+  if (normalized.includes('good') || normalized.includes('fair')) {
+    return 'Air quality is favorable. Proceed normally with outdoor exercise and cross-ventilation.';
+  }
+  if (normalized.includes('moderate') || normalized.includes('sensitive')) {
+    return `Moderate ${pollutantLabel} burden. Sensitive groups should prefer lower-exposure routes away from dense traffic.`;
+  }
+  if (normalized === 'poor' || normalized.includes('unhealthy')) {
+    return `Elevated ${pollutantLabel} concentrations. Move vigorous exercise indoors and use enclosed mass transit where possible.`;
+  }
+  return `High pollutant concentration (${pollutantLabel}). Seal windows, operate HEPA filtration indoors, and wear a fitted N95/FFP2 respirator outdoors.`;
 }

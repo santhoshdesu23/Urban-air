@@ -28,9 +28,9 @@ export default function PlannerPage() {
           <button
             type="button"
             onClick={() => setIsProfileModalOpen(true)}
-            className="flex items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition"
+            className="flex items-center gap-2 rounded-2xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-800 active:bg-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
           >
-            <SlidersHorizontal className="h-4 w-4" /> Edit Profile & Schedule
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" /> Edit Profile &amp; Schedule
           </button>
         </div>
       </div>
@@ -45,7 +45,7 @@ export default function PlannerPage() {
         onRegenerate={regeneratePlan}
       />
 
-      {isProfileModalOpen && <ProfileModal onClose={() => setIsProfileModalOpen(false)} />}
+      {isProfileModalOpen ? <ProfileModal onClose={() => setIsProfileModalOpen(false)} /> : null}
     </div>
   );
 }

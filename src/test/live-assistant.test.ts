@@ -8,11 +8,11 @@ describe('Live Assistant API & Multi-Provider Integration Verification', () => {
     const isLiveOptIn = process.env.RUN_LIVE_AI_TESTS === 'true';
     const hasGemini =
       isLiveOptIn &&
-      Boolean(
-        process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
-        process.env.GOOGLE_GENERATIVE_AI_API_KEY_1 ||
-        process.env.GOOGLE_GENERATIVE_AI_API_KEY_2
-      );
+      [
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY_1,
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY_2,
+      ].some((key) => Boolean(key && key.trim().length > 0));
 
     if (!hasGemini) {
       console.log('Skipping live call: Opt-in only (set RUN_LIVE_AI_TESTS=true to enable)');
@@ -21,11 +21,12 @@ describe('Live Assistant API & Multi-Provider Integration Verification', () => {
 
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message: 'Is it safe to go running outside today?',
         locationName: 'Delhi',
-        currentAqi: 310,
-        dominantPollutant: 'PM2.5',
+        lat: 28.6139,
+        lon: 77.209,
         activeStandard: 'CPCB',
       }),
     });
@@ -41,11 +42,11 @@ describe('Live Assistant API & Multi-Provider Integration Verification', () => {
     expect(body.structuredResponse.safetyCaveats.length).toBeGreaterThan(0);
 
     // Should successfully generate response (live AI if online, or deterministic if network dropped)
-    if (!body.isDeterministicFallback) {
+    if (body.isDeterministicFallback) {
+      expect(body.providerNotice).toContain('deterministic');
+    } else {
       expect(body.provider).toBe('google');
       expect(body.providerNotice).toContain('Google Gemini');
-    } else {
-      expect(body.providerNotice).toContain('deterministic');
     }
   }, 25000);
 
@@ -53,11 +54,11 @@ describe('Live Assistant API & Multi-Provider Integration Verification', () => {
     const isLiveOptIn = process.env.RUN_LIVE_AI_TESTS === 'true';
     const hasGemini =
       isLiveOptIn &&
-      Boolean(
-        process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
-        process.env.GOOGLE_GENERATIVE_AI_API_KEY_1 ||
-        process.env.GOOGLE_GENERATIVE_AI_API_KEY_2
-      );
+      [
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY_1,
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY_2,
+      ].some((key) => Boolean(key && key.trim().length > 0));
 
     if (!hasGemini) {
       return;
@@ -69,11 +70,12 @@ describe('Live Assistant API & Multi-Provider Integration Verification', () => {
 
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message: 'Should I open my windows right now?',
         locationName: 'Delhi',
-        currentAqi: 240,
-        dominantPollutant: 'PM2.5',
+        lat: 28.6139,
+        lon: 77.209,
         activeStandard: 'CPCB',
       }),
     });
@@ -86,11 +88,11 @@ describe('Live Assistant API & Multi-Provider Integration Verification', () => {
     expect(body.structuredResponse.summary).toBeDefined();
 
     // Cascades past failing OpenAI to Google Gemini (or deterministic engine if high-demand)
-    if (!body.isDeterministicFallback) {
+    if (body.isDeterministicFallback) {
+      expect(body.providerNotice).toContain('deterministic');
+    } else {
       expect(body.provider).toBe('google');
       expect(body.providerNotice).toContain('after automatic fallback');
-    } else {
-      expect(body.providerNotice).toContain('deterministic');
     }
 
     process.env.AI_PROVIDER = prevProvider;
@@ -107,11 +109,12 @@ describe('Live Assistant API & Multi-Provider Integration Verification', () => {
 
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message: 'What should my family do during severe smog?',
         locationName: 'Kolkata',
-        currentAqi: 350,
-        dominantPollutant: 'PM2.5',
+        lat: 22.5726,
+        lon: 88.3639,
         activeStandard: 'CPCB',
       }),
     });

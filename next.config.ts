@@ -3,6 +3,15 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  redirects: async () => {
+    return [
+      {
+        source: '/sustainability',
+        destination: '/sustainable-choices',
+        permanent: true,
+      },
+    ];
+  },
   headers: async () => {
     return [
       {

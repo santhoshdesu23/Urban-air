@@ -62,7 +62,7 @@ export interface DailyPlan {
   aqiCategoryAtGeneration: string;
   items: DailyRoutineItem[];
   overallSummary: string;
-  exposureHoursAvoided: number;
+  exposureHoursAvoided: number | null;
 }
 
 export interface RecommendationsRequest {

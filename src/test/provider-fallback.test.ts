@@ -1,6 +1,55 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { POST as assistantRoute } from '@/app/api/assistant/route';
 import { NextRequest } from 'next/server';
+import { airQualityService } from '@/lib/air-quality/service';
+import { AirQualityData } from '@/types/air-quality';
+
+function createMockAirQualityForFallback(
+  cityName: string,
+  lat: number,
+  lon: number,
+  aqi: number,
+  dominantPollutant: 'PM2.5' | 'PM10'
+): AirQualityData {
+  return {
+    location: {
+      name: cityName,
+      country: 'India',
+      latitude: lat,
+      longitude: lon,
+      timezone: 'Asia/Kolkata',
+    },
+    timestamp: new Date().toISOString(),
+    retrievedAt: new Date().toISOString(),
+    isModelEstimate: false,
+    provider: { name: 'CPCB', attribution: 'CPCB', modelInfo: '' },
+    activeStandard: 'CPCB',
+    current: {
+      aqi,
+      category: aqi > 300 ? 'Severe' : 'Poor',
+      colorHex: aqi > 300 ? '#7e22ce' : '#f97316',
+      badgeVariant: aqi > 300 ? 'severe' : 'poor',
+      isSufficientData: true,
+      dataStatus: 'available',
+      dominantPollutant,
+      healthImplication: 'Elevated pollution risk.',
+      cautiousAdvisory: 'Reduce outdoor exertion.',
+      pollutants: {} as AirQualityData['current']['pollutants'],
+      standardBreakdown: {
+        cpcb: { aqi, category: aqi > 300 ? 'Severe' : 'Poor', isSufficientData: true },
+        usEpa: { aqi: null, category: 'Unavailable', isAvailable: false },
+        european: { aqi: null, category: 'Unavailable', isAvailable: false },
+      },
+    },
+    forecast: {
+      hourly: [],
+      daily: [],
+      bestOutdoorWindow: null,
+      highestRiskPeriod: null,
+    },
+    summaryText: `Air quality in ${cityName} is ${aqi} AQI.`,
+  };
+}
 
 describe('AI Provider Multi-Key & Multi-Provider Fallback Suite', () => {
   beforeEach(() => {
@@ -16,13 +65,18 @@ describe('AI Provider Multi-Key & Multi-Provider Fallback Suite', () => {
     delete process.env.GOOGLE_GENERATIVE_AI_API_KEY_1;
     delete process.env.GOOGLE_GENERATIVE_AI_API_KEY_2;
 
+    vi.spyOn(airQualityService, 'getAirQuality').mockResolvedValue(
+      createMockAirQualityForFallback('Delhi', 28.6139, 77.209, 310, 'PM2.5')
+    );
+
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message: 'Is it safe to go running today in Delhi?',
         locationName: 'Delhi',
-        currentAqi: 310,
-        dominantPollutant: 'PM2.5',
+        lat: 28.6139,
+        lon: 77.209,
         activeStandard: 'CPCB',
       }),
     });
@@ -44,10 +98,10 @@ describe('AI Provider Multi-Key & Multi-Provider Fallback Suite', () => {
   it('rejects empty query messages with HTTP 400', async () => {
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message: '',
         locationName: 'Delhi',
-        currentAqi: 200,
       }),
     });
 
@@ -60,10 +114,10 @@ describe('AI Provider Multi-Key & Multi-Provider Fallback Suite', () => {
   it('rejects excessively long messages (>1000 chars) with HTTP 400', async () => {
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message: 'a'.repeat(1001),
         locationName: 'Delhi',
-        currentAqi: 200,
       }),
     });
 
@@ -73,14 +127,19 @@ describe('AI Provider Multi-Key & Multi-Provider Fallback Suite', () => {
     expect(body.error).toContain('Invalid request data');
   });
 
-  it('enforces grounded facts: response reflects input AQI and dominant pollutant', async () => {
+  it('enforces grounded facts: response reflects server authoritative AQI and dominant pollutant', async () => {
+    vi.spyOn(airQualityService, 'getAirQuality').mockResolvedValue(
+      createMockAirQualityForFallback('Mumbai', 19.076, 72.8777, 245, 'PM10')
+    );
+
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message: 'What should my family do today?',
         locationName: 'Mumbai',
-        currentAqi: 245,
-        dominantPollutant: 'PM10',
+        lat: 19.076,
+        lon: 72.8777,
         activeStandard: 'CPCB',
       }),
     });

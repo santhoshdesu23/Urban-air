@@ -18,9 +18,13 @@ export type DominantPollutant = 'PM2.5' | 'PM10' | 'NO2' | 'SO2' | 'CO' | 'O3';
 
 export type AirQualityDataSourceType = 'measured_station' | 'model_estimate';
 
+export type CamsDomain = 'cams_global' | 'cams_europe' | 'other';
+export type PrimaryCamsDomain = Exclude<CamsDomain, 'other'>;
+export type AirQualityDataStatus = 'available' | 'insufficient_data' | 'unavailable' | 'stale';
+
 export interface ModelMetadata {
   modelName: string;
-  domain: 'cams_global' | 'cams_europe' | 'other';
+  domain: CamsDomain;
   geographicDomain: string;
   spatialResolution: string;
   nativeTemporalResolutionSeconds: number;
@@ -158,7 +162,7 @@ export interface AirQualityData {
     healthImplication: string;
     cautiousAdvisory: string;
     isSufficientData: boolean;
-    dataStatus: 'available' | 'insufficient_data' | 'unavailable' | 'stale';
+    dataStatus: AirQualityDataStatus;
     sourceLabel?: string; // Explicit distinction: CPCB station vs CAMS model estimate
     averagingSummary?: string; // e.g. "Based on 24-hr rolling average for PM2.5/PM10/NO2/SO2 and 8-hr for CO/O3"
     pollutants: Record<DominantPollutant, PollutantMeasurement>;

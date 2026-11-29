@@ -195,5 +195,23 @@ describe('Personalized AI Daily Routine Planner', () => {
     expect(earlyMorning?.title).toContain('Cautious');
     expect(earlyMorning?.recommendedAction).toContain('unavailable');
     expect(plan.aqiAtGeneration).toBeNull();
+    expect(plan.exposureHoursAvoided).toBeNull();
+  });
+
+  it('preserves calculated exposureHoursAvoided across valid AQI bands', () => {
+    const severePlan = generateDailyPlan(DEFAULT_PLANNER_PROFILE, mockAirQuality);
+    expect(severePlan.exposureHoursAvoided).toBe(4.5);
+
+    const highPlan = generateDailyPlan(DEFAULT_PLANNER_PROFILE, {
+      ...mockAirQuality,
+      current: { ...mockAirQuality.current, aqi: 210, category: 'Poor' },
+    });
+    expect(highPlan.exposureHoursAvoided).toBe(2.5);
+
+    const moderatePlan = generateDailyPlan(DEFAULT_PLANNER_PROFILE, {
+      ...mockAirQuality,
+      current: { ...mockAirQuality.current, aqi: 85, category: 'Satisfactory' },
+    });
+    expect(moderatePlan.exposureHoursAvoided).toBe(1.0);
   });
 });

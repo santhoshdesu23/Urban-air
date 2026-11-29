@@ -10,7 +10,7 @@ export function Footer() {
           {/* Col 1: Identity & Philosophy */}
           <div className="md:col-span-1 space-y-3">
             <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-700 text-white">
                 <Wind className="h-4 w-4" aria-hidden="true" />
               </div>
               <span className="text-lg font-bold text-white">BreatheWise</span>
@@ -26,42 +26,63 @@ export function Footer() {
 
           {/* Col 2: Core Modules */}
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-100">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-100">
               Platform Modules
-            </h3>
+            </h2>
             <ul className="mt-3 space-y-2 text-xs">
               <li>
-                <Link href="/" className="hover:text-emerald-400 transition">
+                <Link
+                  href="/"
+                  className="rounded hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                >
                   Air Quality Dashboard
                 </Link>
               </li>
               <li>
-                <Link href="/planner" className="hover:text-emerald-400 transition">
+                <Link
+                  href="/planner"
+                  className="rounded hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                >
                   AI Daily Routine Planner
                 </Link>
               </li>
               <li>
-                <Link href="/indoor-air" className="hover:text-emerald-400 transition">
+                <Link
+                  href="/indoor-air"
+                  className="rounded hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                >
                   Indoor Air Intelligence
                 </Link>
               </li>
               <li>
-                <Link href="/sustainable-choices" className="hover:text-emerald-400 transition">
+                <Link
+                  href="/sustainable-choices"
+                  className="rounded hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                >
                   Sustainable Alternatives
                 </Link>
               </li>
               <li>
-                <Link href="/impact" className="hover:text-emerald-400 transition">
+                <Link
+                  href="/impact"
+                  className="rounded hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                >
                   Direct Impact Tracker
                 </Link>
               </li>
               <li>
-                <Link href="/community" className="hover:text-emerald-400 transition">
+                <Link
+                  href="/community"
+                  className="rounded hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                >
                   Community Action Center
                 </Link>
               </li>
               <li>
-                <Link href="/assistant" className="hover:text-emerald-400 transition">
+                <Link
+                  href="/assistant"
+                  className="rounded hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                >
                   Environmental AI Advisor
                 </Link>
               </li>
@@ -70,9 +91,9 @@ export function Footer() {
 
           {/* Col 3: Data Sources & Attribution */}
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-100">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-100">
               Data & Standards
-            </h3>
+            </h2>
             <ul className="mt-3 space-y-2 text-xs text-slate-400">
               <li>
                 <span className="text-slate-200">Atmospheric Data:</span> Copernicus Atmosphere
@@ -95,30 +116,30 @@ export function Footer() {
 
           {/* Col 4: Scientific & Medical Notice */}
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-100 flex items-center gap-1.5">
-              <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-100 flex items-center gap-1.5">
+              <ShieldAlert className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
               Health Disclaimer
-            </h3>
-            <p className="mt-3 text-xs leading-relaxed text-slate-400">
+            </h2>
+            <p className="mt-3 text-xs leading-relaxed text-slate-300">
               BreatheWise provides atmospheric dispersion intelligence and behavioral exposure
               minimization advice. It is not an alternative to clinical medical diagnosis or
               official municipal civil emergency alerts.
             </p>
-            <div className="mt-4 pt-4 border-t border-slate-800 text-[11px] text-slate-500">
+            <div className="mt-4 pt-4 border-t border-slate-800 text-[11px] text-slate-300">
               Targeting WCAG 2.2 AA Accessibility. Optimized for 100% serverless Vercel edge
               deployment.
             </div>
           </div>
         </div>
 
-        <div className="mt-8 border-t border-slate-800 pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
+        <div className="mt-8 border-t border-slate-800 pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-300 gap-4">
           <p>
             © {new Date().getFullYear()} BreatheWise Assistant. Open-source, environmental public
             benefit initiative.
           </p>
           <div className="flex items-center gap-4">
-            <span className="inline-flex items-center gap-1 text-emerald-400">
-              <Leaf className="h-3.5 w-3.5" /> Built for cleaner urban skies
+            <span className="inline-flex items-center gap-1 text-emerald-300">
+              <Leaf className="h-3.5 w-3.5" aria-hidden="true" /> Built for cleaner urban skies
             </span>
           </div>
         </div>

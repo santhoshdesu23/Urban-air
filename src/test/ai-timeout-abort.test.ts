@@ -2,19 +2,38 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { POST as assistantRoute } from '@/app/api/assistant/route';
 import { DEFAULT_PER_ATTEMPT_TIMEOUT_MS } from '@/lib/assistant/timeout-config';
+import { airQualityService } from '@/lib/air-quality/service';
+import { AirQualityData } from '@/types/air-quality';
 
-describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
-  const originalEnv = { ...process.env };
+interface MockGenerateTextOptions {
+  abortSignal?: AbortSignal;
+  maxOutputTokens?: number;
+  system?: string;
+}
 
-  beforeEach(() => {
-    vi.restoreAllMocks();
-    process.env = { ...originalEnv };
+function mockAiGenerateText(impl: (options: MockGenerateTextOptions) => unknown) {
+  vi.doMock('ai', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('ai')>();
+    return {
+      ...actual,
+      generateText: vi.fn().mockImplementation(impl),
+    };
   });
+}
 
-  afterEach(() => {
-    process.env = { ...originalEnv };
-  });
+const originalEnv = { ...process.env };
 
+beforeEach(() => {
+  vi.restoreAllMocks();
+  process.env = { ...originalEnv };
+});
+
+afterEach(() => {
+  vi.doUnmock('ai');
+  process.env = { ...originalEnv };
+});
+
+describe('AI Provider Timeout & Fallback Handling (Prompt 5)', () => {
   it('1. Provider completes before timeout; timer is cleaned up and response returned', async () => {
     // Configure single provider candidate
     process.env.AI_PROVIDER = 'google';
@@ -38,15 +57,15 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
     };
 
     let passedAbortSignal: AbortSignal | undefined;
+    let passedMaxOutputTokens: number | undefined;
 
-    vi.doMock('ai', () => ({
-      generateObject: vi.fn().mockImplementation(async (options: { abortSignal?: AbortSignal }) => {
-        passedAbortSignal = options.abortSignal;
-        // Completes quickly within 50ms (well before 4500ms timeout)
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        return { object: mockStructuredData };
-      }),
-    }));
+    mockAiGenerateText(async (options: { abortSignal?: AbortSignal; maxOutputTokens?: number }) => {
+      passedAbortSignal = options.abortSignal;
+      passedMaxOutputTokens = options.maxOutputTokens;
+      // Completes quickly within 50ms (well before 4500ms timeout)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return { output: mockStructuredData };
+    });
 
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',
@@ -54,7 +73,6 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
       body: JSON.stringify({
         message: 'Is it safe to run outside?',
         locationName: 'Delhi',
-        currentAqi: 45,
       }),
     });
 
@@ -65,6 +83,7 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
     expect(body.isDeterministicFallback).toBe(false);
     expect(body.structuredResponse.summary).toContain('Prompt outdoor running');
     expect(passedAbortSignal).toBeDefined();
+    expect(passedMaxOutputTokens).toBe(800);
     // Since it completed successfully, it should NOT have been aborted
     expect(passedAbortSignal?.aborted).toBe(false);
   });
@@ -84,22 +103,20 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
     let abortSignalObserved: AbortSignal | undefined;
     let abortEventFired = false;
 
-    vi.doMock('ai', () => ({
-      generateObject: vi.fn().mockImplementation((options: { abortSignal?: AbortSignal }) => {
-        abortSignalObserved = options.abortSignal;
-        if (options.abortSignal) {
-          options.abortSignal.addEventListener('abort', () => {
-            abortEventFired = true;
-          });
-        }
-        // Hangs indefinitely until aborted
-        return new Promise((_, reject) => {
-          options.abortSignal?.addEventListener('abort', () => {
-            reject(new Error('Operation aborted'));
-          });
+    mockAiGenerateText((options: { abortSignal?: AbortSignal }) => {
+      abortSignalObserved = options.abortSignal;
+      if (options.abortSignal) {
+        options.abortSignal.addEventListener('abort', () => {
+          abortEventFired = true;
         });
-      }),
-    }));
+      }
+      // Hangs indefinitely until aborted
+      return new Promise((_, reject) => {
+        options.abortSignal?.addEventListener('abort', () => {
+          reject(new Error('Operation aborted'));
+        });
+      });
+    });
 
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',
@@ -107,7 +124,6 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
       body: JSON.stringify({
         message: 'Should I open windows?',
         locationName: 'Delhi',
-        currentAqi: 300,
       }),
     });
 
@@ -137,42 +153,40 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
     const signals: AbortSignal[] = [];
     const executionOrder: string[] = [];
 
-    vi.doMock('ai', () => ({
-      generateObject: vi.fn().mockImplementation(async (options: { abortSignal?: AbortSignal }) => {
-        if (options.abortSignal) {
-          signals.push(options.abortSignal);
-        }
+    mockAiGenerateText(async (options: { abortSignal?: AbortSignal }) => {
+      if (options.abortSignal) {
+        signals.push(options.abortSignal);
+      }
 
-        const attemptNum = signals.length;
-        executionOrder.push(`start-${attemptNum}`);
+      const attemptNum = signals.length;
+      executionOrder.push(`start-${attemptNum}`);
 
-        if (attemptNum === 1) {
-          // Attempt 1 hangs until aborted
-          return new Promise((_, reject) => {
-            options.abortSignal?.addEventListener('abort', () => {
-              executionOrder.push('aborted-1');
-              reject(new Error('Attempt 1 aborted'));
-            });
+      if (attemptNum === 1) {
+        // Attempt 1 hangs until aborted
+        return new Promise((_, reject) => {
+          options.abortSignal?.addEventListener('abort', () => {
+            executionOrder.push('aborted-1');
+            reject(new Error('Attempt 1 aborted'));
           });
-        }
+        });
+      }
 
-        // Attempt 2 succeeds
-        executionOrder.push('finish-2');
-        return {
-          object: {
-            summary: 'Fallback key succeeded after attempt 1 timeout.',
-            aqiContext: 'AQI: 200',
-            recommendedActions: ['Use indoor filtration.'],
-            reasons: ['AQI elevated.'],
-            personalImpact: 'Avoid fine particle inhalation.',
-            environmentalImpact: 'Zero emissions.',
-            confidence: 'Moderate' as const,
-            sources: ['BreatheWise Standard'],
-            safetyCaveats: ['Follow local advisories.'],
-          },
-        };
-      }),
-    }));
+      // Attempt 2 succeeds
+      executionOrder.push('finish-2');
+      return {
+        output: {
+          summary: 'Fallback key succeeded after attempt 1 timeout.',
+          aqiContext: 'AQI: 200',
+          recommendedActions: ['Use indoor filtration.'],
+          reasons: ['AQI elevated.'],
+          personalImpact: 'Avoid fine particle inhalation.',
+          environmentalImpact: 'Zero emissions.',
+          confidence: 'Moderate' as const,
+          sources: ['BreatheWise Standard'],
+          safetyCaveats: ['Follow local advisories.'],
+        },
+      };
+    });
 
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',
@@ -180,7 +194,6 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
       body: JSON.stringify({
         message: 'Advice for today?',
         locationName: 'Delhi',
-        currentAqi: 200,
       }),
     });
 
@@ -222,15 +235,13 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
     };
 
     let callCount = 0;
-    vi.doMock('ai', () => ({
-      generateObject: vi.fn().mockImplementation(async () => {
-        callCount++;
-        if (callCount === 1) {
-          throw new Error('OpenAI authentication error 401');
-        }
-        return { object: fallbackResponse };
-      }),
-    }));
+    mockAiGenerateText(() => {
+      callCount++;
+      if (callCount === 1) {
+        return Promise.reject(new Error('OpenAI authentication error 401'));
+      }
+      return Promise.resolve({ output: fallbackResponse });
+    });
 
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',
@@ -238,7 +249,6 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
       body: JSON.stringify({
         message: 'Can I open windows?',
         locationName: 'Delhi',
-        currentAqi: 120,
       }),
     });
 
@@ -266,16 +276,53 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
 
     const abortedSignals: boolean[] = [];
 
-    vi.doMock('ai', () => ({
-      generateObject: vi.fn().mockImplementation((options: { abortSignal?: AbortSignal }) => {
-        return new Promise((_, reject) => {
-          options.abortSignal?.addEventListener('abort', () => {
-            abortedSignals.push(true);
-            reject(new Error('Timed out'));
-          });
+    mockAiGenerateText((options: { abortSignal?: AbortSignal }) => {
+      return new Promise((_, reject) => {
+        options.abortSignal?.addEventListener('abort', () => {
+          abortedSignals.push(true);
+          reject(new Error('Timed out'));
         });
-      }),
-    }));
+      });
+    });
+
+    vi.spyOn(airQualityService, 'getAirQuality').mockResolvedValue({
+      location: {
+        name: 'Delhi',
+        country: 'India',
+        latitude: 28.6139,
+        longitude: 77.209,
+        timezone: 'Asia/Kolkata',
+      },
+      timestamp: new Date().toISOString(),
+      retrievedAt: new Date().toISOString(),
+      isModelEstimate: false,
+      provider: { name: 'CPCB', attribution: 'CPCB', modelInfo: '' },
+      activeStandard: 'CPCB',
+      current: {
+        aqi: 350,
+        category: 'Severe',
+        colorHex: '#7e22ce',
+        badgeVariant: 'severe',
+        isSufficientData: true,
+        dataStatus: 'available',
+        dominantPollutant: 'PM2.5',
+        healthImplication: 'Severe health impact.',
+        cautiousAdvisory: 'Stay indoors.',
+        pollutants: {} as AirQualityData['current']['pollutants'],
+        standardBreakdown: {
+          cpcb: { aqi: 350, category: 'Severe', isSufficientData: true },
+          usEpa: { aqi: null, category: 'Unavailable', isAvailable: false },
+          european: { aqi: null, category: 'Unavailable', isAvailable: false },
+        },
+      },
+      forecast: {
+        hourly: [],
+        daily: [],
+        bestOutdoorWindow: null,
+        highestRiskPeriod: null,
+      },
+      summaryText: 'Air quality in Delhi is SEVERE (AQI 350).',
+    });
 
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',
@@ -283,7 +330,8 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
       body: JSON.stringify({
         message: 'Is it safe to go running?',
         locationName: 'Delhi',
-        currentAqi: 350,
+        lat: 28.6139,
+        lon: 77.209,
       }),
     });
 
@@ -296,7 +344,9 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
     expect(body.structuredResponse.summary.toLowerCase()).toContain('not recommended');
     expect(abortedSignals.length).toBe(2);
   });
+});
 
+describe('Client Cancellation, Route Budget & Redaction (Prompt 5)', () => {
   it('6. Client/request cancellation stops further attempts immediately (HTTP 499)', async () => {
     process.env.AI_PROVIDER = 'google';
     process.env.GOOGLE_GENERATIVE_AI_API_KEY = 'Key1';
@@ -306,24 +356,22 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
     let callsMade = 0;
     const clientAbortController = new AbortController();
 
-    vi.doMock('ai', () => ({
-      generateObject: vi.fn().mockImplementation(async (options: { abortSignal?: AbortSignal }) => {
-        callsMade++;
-        return new Promise((_, reject) => {
-          if (options.abortSignal?.aborted) {
-            reject(new Error('Client aborted'));
-            return;
-          }
-          options.abortSignal?.addEventListener('abort', () => {
-            reject(new Error('Client aborted'));
-          });
-          // Asynchronously trigger client cancellation while attempt is in flight
-          setTimeout(() => {
-            clientAbortController.abort();
-          }, 10);
+    mockAiGenerateText(async (options: { abortSignal?: AbortSignal }) => {
+      callsMade++;
+      return new Promise((_, reject) => {
+        if (options.abortSignal?.aborted) {
+          reject(new Error('Client aborted'));
+          return;
+        }
+        options.abortSignal?.addEventListener('abort', () => {
+          reject(new Error('Client aborted'));
         });
-      }),
-    }));
+        // Asynchronously trigger client cancellation while attempt is in flight
+        setTimeout(() => {
+          clientAbortController.abort();
+        }, 10);
+      });
+    });
 
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',
@@ -353,12 +401,10 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
     process.env.GOOGLE_GENERATIVE_AI_API_KEY = 'Key1';
 
     let callsMade = 0;
-    vi.doMock('ai', () => ({
-      generateObject: vi.fn().mockImplementation(async () => {
-        callsMade++;
-        return { object: {} };
-      }),
-    }));
+    mockAiGenerateText(() => {
+      callsMade++;
+      return Promise.resolve({ output: {} });
+    });
 
     const clientAbortController = new AbortController();
     clientAbortController.abort(); // Pre-aborted
@@ -394,16 +440,14 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
     process.env.AI_ATTEMPT_TIMEOUT_MS = '100';
 
     let attemptsStarted = 0;
-    vi.doMock('ai', () => ({
-      generateObject: vi.fn().mockImplementation((options: { abortSignal?: AbortSignal }) => {
-        attemptsStarted++;
-        return new Promise((_, reject) => {
-          options.abortSignal?.addEventListener('abort', () => {
-            reject(new Error('Timed out'));
-          });
+    mockAiGenerateText((options: { abortSignal?: AbortSignal }) => {
+      attemptsStarted++;
+      return new Promise((_, reject) => {
+        options.abortSignal?.addEventListener('abort', () => {
+          reject(new Error('Timed out'));
         });
-      }),
-    }));
+      });
+    });
 
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',
@@ -432,13 +476,11 @@ describe('AI Provider Timeout, Abort & Resource Cleanup (Prompt 5)', () => {
     delete process.env.GOOGLE_GENERATIVE_AI_API_KEY_1;
     delete process.env.GOOGLE_GENERATIVE_AI_API_KEY_2;
 
-    vi.doMock('ai', () => ({
-      generateObject: vi.fn().mockImplementation(async () => {
-        throw new Error(
-          'Upstream failed with Authorization header sk-live-super-secret-key-abcdef123456'
-        );
-      }),
-    }));
+    mockAiGenerateText(() =>
+      Promise.reject(
+        new Error('Upstream failed with Authorization header sk-live-super-secret-key-abcdef123456')
+      )
+    );
 
     const req = new NextRequest('http://localhost:3000/api/assistant', {
       method: 'POST',

@@ -29,7 +29,7 @@ export const viewport: Viewport = {
   maximumScale: 5,
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className="h-full">
       <body className="flex min-h-full flex-col">
@@ -42,7 +42,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Header />
           <main
             id="main-content"
-            className="flex-1 px-4 py-8 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full"
+            tabIndex={-1}
+            className="flex-1 scroll-mt-36 px-4 py-8 focus:outline-none sm:scroll-mt-28 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full"
           >
             {children}
           </main>

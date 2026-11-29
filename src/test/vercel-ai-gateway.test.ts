@@ -7,11 +7,15 @@ import {
   sanitizeErrorMessage,
 } from '@/lib/assistant/provider-config';
 
-// Top-level mock for AI SDK v4 generateObject
-const mockGenerateObject = vi.fn();
-vi.mock('ai', () => ({
-  generateObject: (...args: unknown[]) => mockGenerateObject(...args),
-}));
+// Top-level mock for AI SDK v6 generateText while preserving real Output and jsonSchema
+const mockGenerateText = vi.fn();
+vi.mock('ai', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('ai')>();
+  return {
+    ...actual,
+    generateText: (...args: unknown[]) => mockGenerateText(...args),
+  };
+});
 
 import { POST as assistantRoute } from '@/app/api/assistant/route';
 
@@ -38,12 +42,12 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
     vi.restoreAllMocks();
     process.env = { ...originalEnv };
     clearAllAiEnv();
-    mockGenerateObject.mockReset();
+    mockGenerateText.mockReset();
   });
 
   afterEach(() => {
     process.env = { ...originalEnv };
-    mockGenerateObject.mockReset();
+    mockGenerateText.mockReset();
   });
 
   // -------------------------------------------------------------------------
@@ -203,13 +207,13 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
     delete process.env.OPENAI_API_KEY;
 
     let callCount = 0;
-    mockGenerateObject.mockImplementation(() => {
+    mockGenerateText.mockImplementation(() => {
       callCount++;
       if (callCount === 1) {
         return Promise.reject(new Error('Vercel AI Gateway upstream provider 500'));
       }
       return Promise.resolve({
-        object: {
+        output: {
           summary: 'Direct Gemini response after gateway cascade.',
           aqiContext: 'AQI 60',
           recommendedActions: ['Walk briskly.'],
@@ -229,7 +233,6 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
       body: JSON.stringify({
         message: 'Cascade test',
         locationName: 'Delhi',
-        currentAqi: 60,
       }),
     });
 
@@ -306,7 +309,7 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
 
     const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    mockGenerateObject.mockRejectedValueOnce(
+    mockGenerateText.mockRejectedValueOnce(
       new Error(`Failed to authenticate with token ${secretGatewayKey}`)
     );
 
@@ -316,7 +319,6 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
       body: JSON.stringify({
         message: 'Security leak test',
         locationName: 'Delhi',
-        currentAqi: 50,
       }),
     });
 
@@ -342,9 +344,10 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
     delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
 
     let abortSignaled = false;
+    let capturedCallArgs: Record<string, unknown> | undefined;
 
     // Sub-case 1: Timeout triggers abort signal
-    mockGenerateObject.mockImplementation((options: { abortSignal?: AbortSignal }) => {
+    mockGenerateText.mockImplementation((options: { abortSignal?: AbortSignal }) => {
       options.abortSignal?.addEventListener('abort', () => {
         abortSignaled = true;
       });
@@ -361,7 +364,6 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
       body: JSON.stringify({
         message: 'Timeout test',
         locationName: 'Delhi',
-        currentAqi: 50,
       }),
     });
 
@@ -372,9 +374,9 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
     expect(abortSignaled).toBe(true);
 
     // Sub-case 2: Invalid structured output schema rejection
-    mockGenerateObject.mockReset();
-    mockGenerateObject.mockResolvedValueOnce({
-      object: {
+    mockGenerateText.mockReset();
+    mockGenerateText.mockResolvedValueOnce({
+      output: {
         invalidField: 'Malformed response without required Zod schema fields',
       },
     });
@@ -385,7 +387,6 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
       body: JSON.stringify({
         message: 'Bad schema test',
         locationName: 'Delhi',
-        currentAqi: 50,
       }),
     });
 
@@ -394,8 +395,8 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
     const bodyInvalid = await resInvalid.json();
     expect(bodyInvalid.isDeterministicFallback).toBe(true);
 
-    // Sub-case 3: Valid structured output acceptance
-    mockGenerateObject.mockReset();
+    // Sub-case 3: Valid structured output acceptance and v6 parameter verification
+    mockGenerateText.mockReset();
     const mockValidStructured = {
       summary: 'Verified structured output summary.',
       aqiContext: 'Air Quality: 45 AQI (CPCB)',
@@ -407,8 +408,9 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
       sources: ['CPCB Guidelines'],
       safetyCaveats: ['Check midday heat.'],
     };
-    mockGenerateObject.mockResolvedValueOnce({
-      object: mockValidStructured,
+    mockGenerateText.mockImplementationOnce((options: Record<string, unknown>) => {
+      capturedCallArgs = options;
+      return Promise.resolve({ output: mockValidStructured });
     });
 
     const reqValid = new NextRequest('http://localhost:3000/api/assistant', {
@@ -417,7 +419,6 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
       body: JSON.stringify({
         message: 'Valid schema test',
         locationName: 'Delhi',
-        currentAqi: 45,
       }),
     });
 
@@ -427,5 +428,8 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
     expect(bodyValid.isDeterministicFallback).toBe(false);
     expect(bodyValid.provider).toBe('vercel-gateway');
     expect(bodyValid.structuredResponse.summary).toBe('Verified structured output summary.');
+    expect(capturedCallArgs?.maxOutputTokens).toBe(800);
+    expect(capturedCallArgs).not.toHaveProperty('maxTokens');
+    expect(capturedCallArgs?.output).toBeDefined();
   });
 });

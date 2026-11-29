@@ -3,9 +3,145 @@
 import React, { useState, useEffect } from 'react';
 import { COMMUNITY_ACTION_GUIDES, COMMUNITY_CHALLENGES } from '@/lib/community/challenges';
 import { CommunityChallenge } from '@/types/community';
+import {
+  readValidatedStorage,
+  storedCommunityChallengesSchema,
+  writeSafeStorage,
+} from '@/lib/storage/safe-storage';
 import { CheckCircle, Circle, Printer, Share2, Info } from 'lucide-react';
 
 const COMMUNITY_STORAGE_KEY = 'breathewise_community_challenges';
+
+function extractBadgeSymbol(badge: string): string {
+  return badge.split(' ')[0] ?? '';
+}
+
+function ChallengeSelectorButton({
+  challenge,
+  isSelected,
+  onSelect,
+}: Readonly<{
+  challenge: CommunityChallenge;
+  isSelected: boolean;
+  onSelect: () => void;
+}>) {
+  const finished = challenge.steps.filter((s) => s.completed).length;
+
+  return (
+    <button
+      type="button"
+      aria-pressed={isSelected}
+      onClick={onSelect}
+      className={`flex flex-col justify-between rounded-3xl border p-5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 ${
+        isSelected
+          ? 'border-emerald-700 bg-emerald-50/60 ring-1 ring-emerald-700'
+          : 'border-slate-300 bg-white hover:border-slate-500'
+      }`}
+    >
+      <div>
+        <span className="text-lg" aria-hidden="true">
+          {extractBadgeSymbol(challenge.badge)}
+        </span>
+        <span className="mt-2 block text-xs font-bold text-slate-900">{challenge.title}</span>
+        <p className="mt-1 text-[11px] text-slate-600 line-clamp-2">{challenge.goal}</p>
+      </div>
+
+      <div className="mt-4 flex items-center justify-between text-[11px] font-semibold text-slate-600 border-t border-slate-100 pt-2">
+        <span>
+          {finished}/{challenge.steps.length} Steps
+        </span>
+        <span className="text-emerald-700 font-bold">
+          {Math.round((finished / challenge.steps.length) * 100)}%
+        </span>
+      </div>
+    </button>
+  );
+}
+
+function ChallengeStepButton({
+  step,
+  onToggle,
+}: Readonly<{
+  step: CommunityChallenge['steps'][number];
+  onToggle: () => void;
+}>) {
+  return (
+    <button
+      type="button"
+      aria-pressed={step.completed}
+      onClick={onToggle}
+      className={`flex w-full items-start gap-3 rounded-2xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
+        step.completed
+          ? 'border-emerald-200 bg-emerald-50/40 text-slate-800'
+          : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+      }`}
+    >
+      <div className="shrink-0 mt-0.5">
+        {step.completed ? (
+          <CheckCircle className="h-5 w-5 text-emerald-700" aria-hidden="true" />
+        ) : (
+          <Circle className="h-5 w-5 text-slate-500" aria-hidden="true" />
+        )}
+      </div>
+      <div className="w-full">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="font-bold text-emerald-800">
+            Day {step.dayNumber}: {step.title}
+          </span>
+          <span className="text-slate-600 font-medium">
+            {step.completed ? 'Completed' : 'Tap to mark complete'}
+          </span>
+        </div>
+        <div
+          className={`mt-1 text-xs ${step.completed ? 'line-through text-slate-600' : 'text-slate-800'}`}
+        >
+          {step.description}
+        </div>
+        <div className="mt-1 text-[11px] text-slate-600">
+          <strong className="text-slate-800">Tip:</strong> {step.actionableTip}
+        </div>
+      </div>
+    </button>
+  );
+}
+
+function InstitutionalGuideCard({
+  guide,
+}: Readonly<{
+  guide: (typeof COMMUNITY_ACTION_GUIDES)[number];
+}>) {
+  return (
+    <div className="flex flex-col justify-between rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs">
+      <div>
+        <h3 className="text-sm font-bold text-slate-900">{guide.title}</h3>
+        <p className="mt-1 text-xs text-slate-600 leading-relaxed">{guide.summary}</p>
+
+        <div className="mt-4 space-y-1.5 text-xs text-slate-700">
+          <span className="font-bold text-slate-800 block text-[11px] uppercase tracking-wider">
+            Execution Steps:
+          </span>
+          {guide.steps.map((st) => (
+            <div key={`${guide.id}-${st}`} className="flex items-start gap-1.5">
+              <span className="text-emerald-600 font-bold" aria-hidden="true">
+                •
+              </span>
+              <span>{st}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-5 border-t border-slate-100 pt-3 text-[11px] text-slate-600">
+        {guide.officialChannelIndia ? (
+          <div className="font-medium text-emerald-800">
+            <span aria-hidden="true">🇮🇳</span> Official Portal: {guide.officialChannelIndia}
+          </div>
+        ) : null}
+        <div className="mt-1 text-slate-600">{guide.cautionNotice}</div>
+      </div>
+    </div>
+  );
+}
 
 export function CommunityView() {
   const [challenges, setChallenges] = useState<CommunityChallenge[]>(COMMUNITY_CHALLENGES);
@@ -13,16 +149,15 @@ export function CommunityView() {
     COMMUNITY_CHALLENGES[0].id
   );
   const [copiedNotice, setCopiedNotice] = useState(false);
+  const [copyStatusMessage, setCopyStatusMessage] = useState('');
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(COMMUNITY_STORAGE_KEY);
-      if (saved) {
-        setChallenges(JSON.parse(saved));
-      }
-    } catch (e) {
-      console.warn('Failed to load community challenges:', e);
-    }
+    const saved = readValidatedStorage(
+      COMMUNITY_STORAGE_KEY,
+      storedCommunityChallengesSchema,
+      COMMUNITY_CHALLENGES
+    );
+    setChallenges(saved);
   }, []);
 
   const toggleChallengeStep = (challengeId: string, dayNumber: number) => {
@@ -36,14 +171,10 @@ export function CommunityView() {
       };
     });
     setChallenges(updated);
-    try {
-      localStorage.setItem(COMMUNITY_STORAGE_KEY, JSON.stringify(updated));
-    } catch (e) {
-      console.warn('Failed to save community challenges:', e);
-    }
+    writeSafeStorage(COMMUNITY_STORAGE_KEY, updated);
   };
 
-  const activeChallenge = challenges.find((c) => c.id === selectedChallengeId) || challenges[0];
+  const activeChallenge = challenges.find((c) => c.id === selectedChallengeId) ?? challenges[0];
 
   const completedSteps = activeChallenge.steps.filter((s) => s.completed).length;
   const progressPercent = Math.round((completedSteps / activeChallenge.steps.length) * 100);
@@ -53,14 +184,30 @@ export function CommunityView() {
       .map((s) => `Day ${s.dayNumber}: ${s.title} - ${s.description}`)
       .join('\n')}\n\nGenerated via BreatheWise Urban Air Assistant.`;
 
-    navigator.clipboard.writeText(planText);
-    setCopiedNotice(true);
-    setTimeout(() => setCopiedNotice(false), 3000);
+    const writeText = navigator.clipboard?.writeText;
+    if (!writeText) {
+      setCopyStatusMessage(
+        'Clipboard copy is unavailable in this browser. Use Print to save the action plan.'
+      );
+      return;
+    }
+
+    void writeText
+      .call(navigator.clipboard, planText)
+      .then(() => {
+        setCopiedNotice(true);
+        setCopyStatusMessage(`Copied ${activeChallenge.title} action plan to clipboard.`);
+        setTimeout(() => setCopiedNotice(false), 3000);
+      })
+      .catch((err: unknown) => {
+        console.warn('Clipboard copy unavailable:', err);
+        setCopyStatusMessage('Unable to copy automatically. Please use Print instead.');
+      });
   };
 
   const handlePrint = () => {
-    if (typeof window !== 'undefined') {
-      window.print();
+    if (typeof globalThis.print === 'function') {
+      globalThis.print();
     }
   };
 
@@ -79,7 +226,7 @@ export function CommunityView() {
 
       {/* Honest Local Demonstration Notice */}
       <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 text-xs text-blue-900 flex items-start gap-3">
-        <Info className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
+        <Info className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" aria-hidden="true" />
         <div>
           <strong className="text-blue-950 font-bold">Local-Only Tracking Transparency: </strong>
           Your challenge steps and progress are stored entirely in your local browser storage.
@@ -88,40 +235,21 @@ export function CommunityView() {
       </div>
 
       {/* Challenge Selector Pills */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {challenges.map((c) => {
-          const isSelected = c.id === selectedChallengeId;
-          const finished = c.steps.filter((s) => s.completed).length;
-
-          return (
-            <button
+      <section aria-labelledby="challenge-selector-heading">
+        <h2 id="challenge-selector-heading" className="sr-only">
+          Clean Air Community Challenges
+        </h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {challenges.map((c) => (
+            <ChallengeSelectorButton
               key={c.id}
-              type="button"
-              onClick={() => setSelectedChallengeId(c.id)}
-              className={`flex flex-col justify-between rounded-3xl border p-5 text-left transition ${
-                isSelected
-                  ? 'border-emerald-600 bg-emerald-50/40 ring-2 ring-emerald-500/20'
-                  : 'border-slate-200 bg-white hover:border-slate-300'
-              }`}
-            >
-              <div>
-                <span className="text-lg">{c.badge.slice(0, 2)}</span>
-                <h3 className="mt-2 text-xs font-bold text-slate-900">{c.title}</h3>
-                <p className="mt-1 text-[11px] text-slate-500 line-clamp-2">{c.goal}</p>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between text-[11px] font-semibold text-slate-600 border-t border-slate-100 pt-2">
-                <span>
-                  {finished}/{c.steps.length} Steps
-                </span>
-                <span className="text-emerald-700 font-bold">
-                  {Math.round((finished / c.steps.length) * 100)}%
-                </span>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+              challenge={c}
+              isSelected={c.id === selectedChallengeId}
+              onSelect={() => setSelectedChallengeId(c.id)}
+            />
+          ))}
+        </div>
+      </section>
 
       {/* Active Challenge Progress Card */}
       <section
@@ -131,7 +259,9 @@ export function CommunityView() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xl">{activeChallenge.badge.slice(0, 2)}</span>
+              <span className="text-xl" aria-hidden="true">
+                {extractBadgeSymbol(activeChallenge.badge)}
+              </span>
               <h2 id="challenge-detail-heading" className="text-lg font-bold text-slate-900">
                 {activeChallenge.title}
               </h2>
@@ -148,18 +278,21 @@ export function CommunityView() {
             <button
               type="button"
               onClick={handleCopyPlan}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition"
+              className="flex items-center gap-1.5 rounded-xl border border-slate-500 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
             >
-              <Share2 className="h-3.5 w-3.5 text-emerald-600" />
+              <Share2 className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
               {copiedNotice ? 'Plan Copied!' : 'Copy Action Plan'}
             </button>
             <button
               type="button"
               onClick={handlePrint}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition"
+              className="flex items-center gap-1.5 rounded-xl border border-slate-500 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
             >
-              <Printer className="h-3.5 w-3.5 text-slate-600" /> Print
+              <Printer className="h-3.5 w-3.5 text-slate-700" aria-hidden="true" /> Print
             </button>
+          </div>
+          <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+            {copyStatusMessage}
           </div>
         </div>
 
@@ -185,47 +318,16 @@ export function CommunityView() {
 
         {/* Steps Checklist */}
         <div className="mt-6 space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
             Day-By-Day Guided Steps
           </h3>
           <div className="space-y-2">
             {activeChallenge.steps.map((step) => (
-              <button
+              <ChallengeStepButton
                 key={step.dayNumber}
-                type="button"
-                onClick={() => toggleChallengeStep(activeChallenge.id, step.dayNumber)}
-                className={`flex w-full items-start gap-3 rounded-2xl border p-4 text-left transition ${
-                  step.completed
-                    ? 'border-emerald-200 bg-emerald-50/40 text-slate-800'
-                    : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
-                }`}
-              >
-                <div className="shrink-0 mt-0.5">
-                  {step.completed ? (
-                    <CheckCircle className="h-5 w-5 text-emerald-600" />
-                  ) : (
-                    <Circle className="h-5 w-5 text-slate-300" />
-                  )}
-                </div>
-                <div className="w-full">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-bold text-emerald-800">
-                      Day {step.dayNumber}: {step.title}
-                    </span>
-                    <span className="text-slate-400">
-                      {step.completed ? 'Completed' : 'Tap to mark complete'}
-                    </span>
-                  </div>
-                  <div
-                    className={`mt-1 text-xs ${step.completed ? 'line-through text-slate-500' : 'text-slate-800'}`}
-                  >
-                    {step.description}
-                  </div>
-                  <div className="mt-1 text-[11px] text-slate-500">
-                    <strong className="text-slate-700">Tip:</strong> {step.actionableTip}
-                  </div>
-                </div>
-              </button>
+                step={step}
+                onToggle={() => toggleChallengeStep(activeChallenge.id, step.dayNumber)}
+              />
             ))}
           </div>
         </div>
@@ -245,36 +347,7 @@ export function CommunityView() {
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {COMMUNITY_ACTION_GUIDES.map((guide) => (
-            <div
-              key={guide.id}
-              className="flex flex-col justify-between rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs"
-            >
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">{guide.title}</h3>
-                <p className="mt-1 text-xs text-slate-600 leading-relaxed">{guide.summary}</p>
-
-                <div className="mt-4 space-y-1.5 text-xs text-slate-700">
-                  <span className="font-bold text-slate-800 block text-[11px] uppercase tracking-wider">
-                    Execution Steps:
-                  </span>
-                  {guide.steps.map((st, i) => (
-                    <div key={i} className="flex items-start gap-1.5">
-                      <span className="text-emerald-600 font-bold">•</span>
-                      <span>{st}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-5 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-                {guide.officialChannelIndia && (
-                  <div className="font-medium text-emerald-800">
-                    🇮🇳 Official Portal: {guide.officialChannelIndia}
-                  </div>
-                )}
-                <div className="mt-1 text-slate-400">{guide.cautionNotice}</div>
-              </div>
-            </div>
+            <InstitutionalGuideCard key={guide.id} guide={guide} />
           ))}
         </div>
       </section>
