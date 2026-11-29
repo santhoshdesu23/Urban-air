@@ -132,7 +132,7 @@ test.describe('Real Browser E2E, Security Headers & WCAG 2.2 AA Verification', (
     // Verify Tab wraps inside LocationModal
     await page.keyboard.press('Shift+Tab');
     const activeInsideModal = await page.evaluate(() =>
-      Boolean(document.activeElement?.closest('[role="dialog"]'))
+      Boolean(document.activeElement?.closest('dialog[open], [role="dialog"]'))
     );
     expect(activeInsideModal).toBe(true);
 
