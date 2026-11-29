@@ -1,22 +1,12 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, MapPin, Navigation, X, Check, Loader2, AlertCircle } from 'lucide-react';
 import { useApp } from '@/lib/context/app-context';
 import { PRESET_LOCATIONS, PresetLocation } from '@/lib/air-quality/service';
 import { GeocodingResult } from '@/types/air-quality';
-import { useAccessibleDialog } from '@/hooks/use-accessible-dialog';
-
-const emptySubscribe = () => () => {};
-
-function useIsClient(): boolean {
-  return useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false
-  );
-}
+import { useAccessibleDialog, useIsClient } from '@/hooks/use-accessible-dialog';
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';

@@ -205,11 +205,32 @@ export function LocationComparison({
     [comparedData, comparedMetrics?.aqi, primaryMetrics.aqi, currentData.location.name]
   );
 
+  const comparisonStatusMessage = useMemo(() => {
+    if (isLoading) {
+      return `Comparing ${currentData.location.name} with ${selectedPreset?.name ?? 'selected city'}...`;
+    }
+    if (errorText || !comparedData) {
+      return '';
+    }
+    return `Comparison updated: ${currentData.location.name} AQI ${primaryMetrics.aqi ?? 'unavailable'} versus ${comparedData.location.name} AQI ${comparedMetrics?.aqi ?? 'unavailable'}.`;
+  }, [
+    comparedData,
+    comparedMetrics?.aqi,
+    currentData.location.name,
+    errorText,
+    isLoading,
+    primaryMetrics.aqi,
+    selectedPreset?.name,
+  ]);
+
   return (
     <section
       aria-labelledby="location-comparison-heading"
       className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm"
     >
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {comparisonStatusMessage}
+      </div>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4">
         <div>
           <h2

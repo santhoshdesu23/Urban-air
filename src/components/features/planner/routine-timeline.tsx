@@ -189,6 +189,7 @@ export function RoutineTimeline({
   onRegenerate,
 }: Readonly<RoutineTimelineProps>) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [syncAnnouncement, setSyncAnnouncement] = useState('');
 
   if (!plan) {
     return (
@@ -206,8 +207,24 @@ export function RoutineTimeline({
     plan.exposureHoursAvoided !== null &&
     Number.isFinite(plan.exposureHoursAvoided);
 
+  const handleRegenerateClick = () => {
+    onRegenerate();
+    if (plan.aqiAtGeneration === null) {
+      setSyncAnnouncement(
+        'Routine re-synced using fallback guidance because live AQI data is unavailable.'
+      );
+      return;
+    }
+    setSyncAnnouncement(
+      `Daily routine re-synced with AQI ${plan.aqiAtGeneration} (${plan.aqiCategoryAtGeneration}).`
+    );
+  };
+
   return (
     <div className="space-y-6">
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {syncAnnouncement}
+      </div>
       {/* Top Banner / Controls */}
       <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -242,7 +259,7 @@ export function RoutineTimeline({
             </button>
             <button
               type="button"
-              onClick={onRegenerate}
+              onClick={handleRegenerateClick}
               className="flex items-center gap-1.5 rounded-xl border border-emerald-400 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Re-sync with AQI

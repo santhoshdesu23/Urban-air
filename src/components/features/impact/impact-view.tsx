@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   aggregateWeeklyImpactLog,
   calculateAvoidedEmissions,
@@ -15,7 +16,7 @@ import {
 } from '@/lib/storage/safe-storage';
 import { TransportImpactCalculationInput } from '@/types/impact';
 import { useApp } from '@/lib/context/app-context';
-import { useAccessibleDialog } from '@/hooks/use-accessible-dialog';
+import { useAccessibleDialog, useIsClient } from '@/hooks/use-accessible-dialog';
 import {
   AlertTriangle,
   Calculator,
@@ -93,7 +94,7 @@ function parseNumericDraft(
   return { valid: true, value: parsed, error: null };
 }
 
-function ClearImpactHistoryDialog({
+function ClearImpactHistoryDialogContent({
   entryCount,
   onCancel,
   onConfirm,
@@ -156,6 +157,29 @@ function ClearImpactHistoryDialog({
         </div>
       </div>
     </div>
+  );
+}
+
+function ClearImpactHistoryDialog({
+  entryCount,
+  onCancel,
+  onConfirm,
+}: Readonly<{
+  entryCount: number;
+  onCancel: () => void;
+  onConfirm: () => void;
+}>) {
+  const isClient = useIsClient();
+  if (!isClient) {
+    return null;
+  }
+  return createPortal(
+    <ClearImpactHistoryDialogContent
+      entryCount={entryCount}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />,
+    document.body
   );
 }
 

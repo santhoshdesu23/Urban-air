@@ -214,10 +214,13 @@ function useStickyHeaderScrollOffset(headerRef: React.RefObject<HTMLElement | nu
 
 export function Header() {
   const pathname = usePathname();
-  const { currentLocation, isLoadingAqi, refreshAqi, activeStandard, setActiveStandard } = useApp();
+  const { currentLocation, isLoadingAqi, aqiError, refreshAqi, activeStandard, setActiveStandard } =
+    useApp();
 
   const [locationModalPathname, setLocationModalPathname] = useState<string | null>(null);
   const [mobileMenuPathname, setMobileMenuPathname] = useState<string | null>(null);
+  const [refreshAnnouncement, setRefreshAnnouncement] = useState('');
+  const pendingManualRefreshRef = useRef(false);
   const mobileMenuToggleRef = useRef<HTMLButtonElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
 
@@ -225,6 +228,24 @@ export function Header() {
   const isLocationModalOpen = locationModalPathname === pathname;
 
   useStickyHeaderScrollOffset(headerRef);
+
+  useEffect(() => {
+    if (!pendingManualRefreshRef.current || isLoadingAqi) {
+      return;
+    }
+    pendingManualRefreshRef.current = false;
+    setRefreshAnnouncement(
+      aqiError
+        ? `Unable to refresh air quality data for ${currentLocation.name}.`
+        : `Air quality data updated for ${currentLocation.name}.`
+    );
+  }, [aqiError, currentLocation.name, isLoadingAqi]);
+
+  const handleManualRefresh = () => {
+    pendingManualRefreshRef.current = true;
+    setRefreshAnnouncement(`Refreshing air quality data for ${currentLocation.name}...`);
+    void refreshAqi();
+  };
 
   useEffect(() => {
     if (!isMobileMenuOpen) return;
@@ -300,9 +321,7 @@ export function Header() {
           {/* Refresh Button */}
           <button
             type="button"
-            onClick={() => {
-              void refreshAqi();
-            }}
+            onClick={handleManualRefresh}
             disabled={isLoadingAqi}
             className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-400 bg-white text-slate-800 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1 disabled:opacity-50"
             aria-label="Refresh air quality data"
@@ -313,6 +332,9 @@ export function Header() {
               aria-hidden="true"
             />
           </button>
+          <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+            {refreshAnnouncement}
+          </div>
 
           {/* Mobile Menu Toggle */}
           <button

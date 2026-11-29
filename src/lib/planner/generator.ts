@@ -303,7 +303,7 @@ export function generateDailyPlan(
   const aqiString = isAqiAvailable
     ? `Current AQI is ${currentAqi} (${airQuality.current.category}).`
     : 'Current AQI calculation is unavailable due to insufficient data.';
-  const overallSummary = `Customized for your ${profile.lifestyle.replace('_', ' ')} routine in ${airQuality.location.name}. ${aqiString} Our schedule strategically shields you during vulnerable hours while optimizing travel and indoor air quality.`;
+  const overallSummary = `Customized for your ${profile.lifestyle.replaceAll('_', ' ')} routine in ${airQuality.location.name}. ${aqiString} Our schedule strategically shields you during vulnerable hours while optimizing travel and indoor air quality.`;
 
   return {
     id: `plan-${Date.now()}`,

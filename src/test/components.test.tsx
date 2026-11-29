@@ -436,9 +436,10 @@ describe('Component Rendering & Accessibility', () => {
       })
     );
 
+    const onClose = vi.fn();
     render(
       <AppProvider>
-        <ProfileModal onClose={vi.fn()} />
+        <ProfileModal onClose={onClose} />
         <AssistantView />
       </AppProvider>
     );
@@ -446,6 +447,17 @@ describe('Component Rendering & Accessibility', () => {
     const groups = screen.getAllByRole('group');
     expect(groups.some((g) => g.tagName.toLowerCase() === 'fieldset')).toBe(true);
     expect(screen.getByText(/Copernicus CAMS modeled air-quality estimates/i)).toBeDefined();
+
+    // Verify checkbox toggle, commute minutes update, and Save behavior
+    const childrenCheckbox = screen.getByLabelText<HTMLInputElement>(/Young children/i);
+    const initialChecked = childrenCheckbox.checked;
+    fireEvent.click(childrenCheckbox);
+    expect(childrenCheckbox.checked).toBe(!initialChecked);
+
+    const commuteInput = screen.getByLabelText<HTMLInputElement>(/Daily Commute Duration/i);
+    fireEvent.change(commuteInput, { target: { value: '45' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save & Update Routine/i }));
+    expect(onClose).toHaveBeenCalledTimes(1);
 
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalled();
@@ -1154,6 +1166,11 @@ describe('Announcements, Confirmations, Decorative Icons & Chart Semantics (Prom
 
     const copyBtn = screen.getByRole('button', { name: /Copy Action Plan/i });
     fireEvent.click(copyBtn);
+
+    // Verify SustainabilityView headings, cards, and category filtering
+    expect(screen.getByRole('heading', { name: /Practical Sustainable Choices/i })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Transport' }));
+    expect(screen.getByText(/Shift Solo Commutes to Metro or Bus/i)).toBeDefined();
 
     return waitFor(() => {
       expect(writeText).toHaveBeenCalledTimes(1);

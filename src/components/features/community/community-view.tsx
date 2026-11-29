@@ -70,7 +70,7 @@ function ChallengeStepButton({
       type="button"
       aria-pressed={step.completed}
       onClick={onToggle}
-      className={`flex w-full items-start gap-3 rounded-2xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
+      className={`flex w-full items-start gap-3 rounded-2xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1 ${
         step.completed
           ? 'border-emerald-200 bg-emerald-50/40 text-slate-800'
           : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'

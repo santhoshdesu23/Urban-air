@@ -169,7 +169,7 @@ function AssistantContextBanner({
 }>) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-slate-900">Active Atmospheric Context:</span>
         <span className="rounded-md bg-white px-2 py-0.5 font-bold text-emerald-800 border border-slate-200">
           {locationName}
@@ -394,7 +394,7 @@ export function AssistantView() {
     <div className="space-y-6 pb-24 scroll-pb-28">
       {/* Header */}
       <div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="rounded-xl bg-gradient-to-br from-emerald-700 to-teal-800 p-2 text-white">
             <Sparkles className="h-5 w-5" aria-hidden="true" />
           </div>

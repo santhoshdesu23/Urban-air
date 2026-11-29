@@ -1,6 +1,20 @@
 'use client';
 
-import { useEffect, RefObject } from 'react';
+import { useEffect, useSyncExternalStore, RefObject } from 'react';
+
+const emptySubscribe = () => () => {};
+
+/**
+ * Returns `true` on the client after hydration and `false` during SSR
+ * without triggering hydration mismatches.
+ */
+export function useIsClient(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+}
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -50,6 +64,7 @@ function handleDialogTabKey(event: KeyboardEvent, dialogEl: HTMLElement | null):
 
 let activeDialogLockCount = 0;
 let savedBodyOverflow = '';
+const activeDialogStack: HTMLElement[] = [];
 
 function acquireBodyScrollLock(): () => void {
   if (typeof document === 'undefined') {
@@ -111,15 +126,22 @@ export function useAccessibleDialog({
   onClose,
 }: Readonly<UseAccessibleDialogOptions>): void {
   useEffect(() => {
+    const dialogEl = dialogRef.current;
     const previouslyFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const releaseInertness = acquireBackgroundInertness(dialogRef.current);
+    if (dialogEl) {
+      activeDialogStack.push(dialogEl);
+    }
+    const releaseInertness = acquireBackgroundInertness(dialogEl);
     const releaseScrollLock = acquireBodyScrollLock();
 
-    focusInitialDialogElement(dialogRef.current, initialFocusRef);
+    focusInitialDialogElement(dialogEl, initialFocusRef);
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) {
+        return;
+      }
+      if (dialogEl && activeDialogStack.at(-1) !== dialogEl) {
         return;
       }
 
@@ -130,13 +152,19 @@ export function useAccessibleDialog({
       }
 
       if (event.key === 'Tab') {
-        handleDialogTabKey(event, dialogRef.current);
+        handleDialogTabKey(event, dialogEl);
       }
     };
 
     globalThis.addEventListener('keydown', handleKeyDown);
     return () => {
       globalThis.removeEventListener('keydown', handleKeyDown);
+      if (dialogEl) {
+        const idx = activeDialogStack.lastIndexOf(dialogEl);
+        if (idx !== -1) {
+          activeDialogStack.splice(idx, 1);
+        }
+      }
       releaseInertness();
       releaseScrollLock();
       previouslyFocused?.focus();

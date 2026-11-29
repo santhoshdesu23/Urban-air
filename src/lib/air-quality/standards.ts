@@ -136,15 +136,6 @@ export function getAQIColor(category: string | null | undefined): AQIColorStyle 
       badgeVariant: 'moderate',
     };
   }
-  if (normalized === 'poor' || normalized.includes('unhealthy')) {
-    return {
-      hex: '#c2410c', // orange-700 (5.18:1 on white)
-      bgClass: 'bg-orange-50 text-orange-900 border-orange-300',
-      textClass: 'text-orange-800',
-      badgeClass: 'bg-orange-50 text-orange-900 border-orange-300',
-      badgeVariant: 'poor',
-    };
-  }
   if (normalized.includes('very poor') || normalized.includes('very unhealthy')) {
     return {
       hex: '#b91c1c', // red-700 (6.47:1 on white)
@@ -152,6 +143,15 @@ export function getAQIColor(category: string | null | undefined): AQIColorStyle 
       textClass: 'text-rose-800',
       badgeClass: 'bg-rose-50 text-rose-900 border-rose-300',
       badgeVariant: 'veryPoor',
+    };
+  }
+  if (normalized === 'poor' || normalized.includes('unhealthy')) {
+    return {
+      hex: '#c2410c', // orange-700 (5.18:1 on white)
+      bgClass: 'bg-orange-50 text-orange-900 border-orange-300',
+      textClass: 'text-orange-800',
+      badgeClass: 'bg-orange-50 text-orange-900 border-orange-300',
+      badgeVariant: 'poor',
     };
   }
   // Severe / Hazardous / Extremely Poor
@@ -187,11 +187,11 @@ export function getStandardHealthImplication(
   if (normalized.includes('moderate') || normalized.includes('sensitive')) {
     return 'Active children, older adults, and people with respiratory disease should reduce prolonged outdoor exertion.';
   }
-  if (normalized === 'poor' || normalized.includes('unhealthy')) {
-    return 'Everyone may begin to experience respiratory discomfort; sensitive groups should avoid prolonged outdoor exertion.';
-  }
   if (normalized.includes('very poor') || normalized.includes('very unhealthy')) {
     return 'High likelihood of respiratory irritation across the general population; minimize outdoor exposure.';
+  }
+  if (normalized === 'poor' || normalized.includes('unhealthy')) {
+    return 'Everyone may begin to experience respiratory discomfort; sensitive groups should avoid prolonged outdoor exertion.';
   }
   return 'Emergency-level pollutant concentrations; remain indoors with filtration active.';
 }

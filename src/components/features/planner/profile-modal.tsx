@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Sliders, Check, User, Home, DollarSign } from 'lucide-react';
 import { useApp } from '@/lib/context/app-context';
 import { LifestyleType, TransportMode, UserPlannerProfile } from '@/types/planner';
-import { useAccessibleDialog } from '@/hooks/use-accessible-dialog';
+import { useAccessibleDialog, useIsClient } from '@/hooks/use-accessible-dialog';
 
 function parseCommuteMinutesDraft(rawValue: string): {
   valid: boolean;
@@ -37,7 +38,7 @@ function parseCommuteMinutesDraft(rawValue: string): {
   return { valid: true, value: parsed, error: null };
 }
 
-export function ProfileModal({ onClose }: Readonly<{ onClose: () => void }>) {
+function ProfileModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
   const { profile, updateProfile } = useApp();
   const [formData, setFormData] = useState<UserPlannerProfile>({ ...profile });
   const [commuteMinutesDraft, setCommuteMinutesDraft] = useState(() =>
@@ -360,7 +361,7 @@ export function ProfileModal({ onClose }: Readonly<{ onClose: () => void }>) {
               Budget Preference
             </legend>
 
-            <div className="mt-3 grid grid-cols-3 gap-2">
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
               {(
                 [
                   { id: 'no_cost', label: 'No-Cost', sub: 'Behavioral only' },
@@ -406,4 +407,12 @@ export function ProfileModal({ onClose }: Readonly<{ onClose: () => void }>) {
       </div>
     </div>
   );
+}
+
+export function ProfileModal({ onClose }: Readonly<{ onClose: () => void }>) {
+  const isClient = useIsClient();
+  if (!isClient) {
+    return null;
+  }
+  return createPortal(<ProfileModalDialog onClose={onClose} />, document.body);
 }

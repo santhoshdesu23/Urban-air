@@ -153,5 +153,50 @@ describe('Avoided Emissions & Impact Engine', () => {
       expect(todayBucket?.exposure).toBe(2.5);
       expect(todayBucket?.entriesCount).toBe(1);
     });
+
+    it('13. covers diesel_car, two_wheeler, bus, bicycle, wfh, clamping, aqi===250, and >7-day filtering (T-6)', () => {
+      const dieselToBus = calculateAvoidedEmissions({
+        baselineMode: 'diesel_car',
+        alternativeMode: 'bus',
+        distanceKm: 10,
+        tripsCount: 1,
+      });
+      // (0.165 - 0.035) * 10 = 1.3
+      expect(dieselToBus.avoidedKgCO2e).toBe(1.3);
+
+      const twoWheelerToWfh = calculateAvoidedEmissions({
+        baselineMode: 'two_wheeler',
+        alternativeMode: 'wfh',
+        distanceKm: 10,
+        tripsCount: 1,
+      });
+      // (0.045 - 0.0) * 10 = 0.45
+      expect(twoWheelerToWfh.avoidedKgCO2e).toBe(0.45);
+
+      const clamped = calculateAvoidedEmissions({
+        baselineMode: 'two_wheeler', // 0.045
+        alternativeMode: 'carpool_2p', // 0.085 (higher than baseline)
+        distanceKm: 10,
+        tripsCount: 1,
+      });
+      expect(clamped.avoidedKgCO2e).toBe(0);
+
+      const at250 = getPersonalExposureExplanation(2, 250);
+      expect(at250.headline).toContain('optimized exposure timing');
+      const above250 = getPersonalExposureExplanation(2, 251);
+      expect(above250.headline).toContain('shielded from severe ambient pollution');
+
+      const refDate = new Date(2026, 10, 28);
+      const oldDate = new Date(2026, 10, 15);
+      const oldEntry = createImpactLogEntry(
+        { baselineMode: 'petrol_car', alternativeMode: 'bicycle', distanceKm: 10, tripsCount: 1 },
+        null,
+        'Delhi',
+        oldDate
+      );
+      expect(oldEntry.exposureHoursAvoided).toBe(0);
+      const summary = aggregateWeeklyImpactLog([oldEntry], refDate);
+      expect(summary.every((row) => row.entriesCount === 0)).toBe(true);
+    });
   });
 });

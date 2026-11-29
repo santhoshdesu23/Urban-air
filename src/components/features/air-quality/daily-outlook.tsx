@@ -65,11 +65,11 @@ function DayOutlookCard({ day }: Readonly<{ day: DailyOutlookPoint }>) {
       <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-2 text-[11px]">
         <div className="flex items-start gap-1 text-slate-700">
           <span className="font-semibold text-slate-800 min-w-[34px]">Best:</span>
-          <span className="truncate">{day.bestActivityWindow ?? 'Forecast unavailable'}</span>
+          <span className="break-words">{day.bestActivityWindow ?? 'Forecast unavailable'}</span>
         </div>
         <div className="flex items-start gap-1 text-slate-700">
           <span className="font-semibold text-slate-800 min-w-[34px]">Peak:</span>
-          <span className="truncate">{day.highRiskPeriod ?? 'Forecast unavailable'}</span>
+          <span className="break-words">{day.highRiskPeriod ?? 'Forecast unavailable'}</span>
         </div>
       </div>
     </div>

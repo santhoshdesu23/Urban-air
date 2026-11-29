@@ -269,13 +269,34 @@ describe('Data Integrity & Zero Fabricated Values Suite', () => {
   });
 
   // 14. Invalid timestamps in time array
-  it('14. handles invalid timestamps without throwing or fabricating fake hours', () => {
-    const raw = createMockApiResponse({
+  it('14. excludes invalid timestamps without throwing or fabricating fake hours', () => {
+    const rawInvalidOnly = createMockApiResponse({
       time: ['invalid-date', 'not-a-timestamp', '2026-99-99T99:99:99Z'],
+      pm2_5: [50, 60, 70],
+      pm10: [90, 100, 110],
     });
-    const result = provider.normalizeResponse(raw, 'Delhi', 'India');
-    expect(result).toBeDefined();
-    expect(result.forecast.hourly.length).toBeGreaterThan(0);
+    const invalidResult = provider.normalizeResponse(rawInvalidOnly, 'Delhi', 'India');
+    expect(invalidResult.current.aqi).toBeNull();
+    expect(invalidResult.current.dataStatus).toBe('insufficient_data');
+    expect(invalidResult.forecast.bestOutdoorWindow).toBeNull();
+    expect(invalidResult.forecast.highestRiskPeriod).toBeNull();
+    expect(invalidResult.forecast.daily).toEqual([]);
+    expect(invalidResult.forecast.hourly.every((pt) => pt.timeEpochMs === undefined)).toBe(true);
+
+    const nowMs = Date.now();
+    const t1 = new Date(nowMs + 3600_000).toISOString().slice(0, 13) + ':00';
+    const t2 = new Date(nowMs + 7200_000).toISOString().slice(0, 13) + ':00';
+    const rawMixed = createMockApiResponse({
+      time: ['invalid-date', t2, 'not-a-timestamp', t1],
+      pm2_5: [999, 65, 888, 45],
+      pm10: [999, 110, 888, 80],
+    });
+    const mixedResult = provider.normalizeResponse(rawMixed, 'Delhi', 'India');
+    expect(mixedResult.forecast.hourly).toHaveLength(2);
+    expect(mixedResult.forecast.hourly[0].timeEpochMs).toBeLessThan(
+      mixedResult.forecast.hourly[1].timeEpochMs!
+    );
+    expect(mixedResult.forecast.hourly.map((pt) => pt.pm25)).toEqual([45, 65]);
   });
 
   // 15. Malformed API response structure

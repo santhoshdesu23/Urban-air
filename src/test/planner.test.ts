@@ -214,4 +214,63 @@ describe('Personalized AI Daily Routine Planner', () => {
     });
     expect(moderatePlan.exposureHoursAvoided).toBe(1.0);
   });
+
+  it('formats multi-underscore lifestyle labels cleanly and covers commute/exercise/window branches (T-6)', () => {
+    const wfhPlan = generateDailyPlan(
+      {
+        ...DEFAULT_PLANNER_PROFILE,
+        lifestyle: 'work_from_home',
+        transport: 'car',
+        exercisePreference: 'none',
+        hasKitchenExhaust: false,
+        hasAirPurifier: false,
+      },
+      {
+        ...mockAirQuality,
+        forecast: { ...mockAirQuality.forecast, bestOutdoorWindow: null },
+      }
+    );
+    expect(wfhPlan.overallSummary).toContain('work from home routine');
+    expect(wfhPlan.overallSummary).not.toContain('work from_home');
+    expect(wfhPlan.items.find((i) => i.phase === 'travel_commute')?.recommendedAction).toMatch(
+      /recirculate/i
+    );
+    expect(
+      wfhPlan.items.find((i) => i.phase === 'exercise_recreation')?.recommendedAction
+    ).toContain('stretching');
+    expect(wfhPlan.items.find((i) => i.phase === 'morning_prep')?.recommendedAction).toContain(
+      'Cover all pots and pans'
+    );
+    expect(wfhPlan.items.find((i) => i.phase === 'night_routine')?.recommendedAction).toMatch(
+      /wet-mop/i
+    );
+
+    for (const transport of ['two_wheeler', 'bicycle', 'walking'] as const) {
+      const highPollPlan = generateDailyPlan(
+        { ...DEFAULT_PLANNER_PROFILE, transport },
+        mockAirQuality
+      );
+      expect(highPollPlan.items.find((i) => i.phase === 'travel_commute')).toBeDefined();
+
+      const lowPollPlan = generateDailyPlan(
+        { ...DEFAULT_PLANNER_PROFILE, transport, exercisePreference: 'morning_outdoor' },
+        {
+          ...mockAirQuality,
+          current: { ...mockAirQuality.current, aqi: 70, category: 'Satisfactory' },
+          forecast: {
+            ...mockAirQuality.forecast,
+            bestOutdoorWindow: {
+              start: '14:00',
+              end: '16:00',
+              aqi: 65,
+              recommendation: 'Good window',
+            },
+          },
+        }
+      );
+      expect(lowPollPlan.items.find((i) => i.phase === 'exercise_recreation')?.title).toContain(
+        'Outdoor Exercise Allowed'
+      );
+    }
+  });
 });
