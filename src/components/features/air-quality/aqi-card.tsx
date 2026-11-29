@@ -270,7 +270,7 @@ export function AqiCard({ data, activeStandard, onStandardChange }: Readonly<Aqi
         {/* Left Col: AQI Display & Category */}
         <div className="lg:col-span-5 flex flex-col justify-center">
           <div className="flex items-baseline gap-4">
-            <span
+            <h2
               id="aqi-heading"
               className={`text-6xl font-black tracking-tight sm:text-7xl font-sans ${colorInfo.textClass}`}
               aria-label={
@@ -280,7 +280,7 @@ export function AqiCard({ data, activeStandard, onStandardChange }: Readonly<Aqi
               }
             >
               {resolvedDisplayValue ?? 'N/A'}
-            </span>
+            </h2>
             <div className="flex flex-col">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                 Index Value

@@ -129,9 +129,9 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
 
     const candidates = getProviderCandidates();
     expect(candidates.length).toBe(3);
-    expect(candidates[0].provider).toBe('vercel-gateway');
-    expect(candidates[1].provider).toBe('google');
-    expect(candidates[2].provider).toBe('openai');
+    expect(candidates[0]?.provider).toBe('vercel-gateway');
+    expect(candidates[1]?.provider).toBe('google');
+    expect(candidates[2]?.provider).toBe('openai');
   });
 
   // -------------------------------------------------------------------------
@@ -145,9 +145,9 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
 
     const candidates = getProviderCandidates();
     expect(candidates.length).toBe(3);
-    expect(candidates[0].provider).toBe('google');
-    expect(candidates[1].provider).toBe('vercel-gateway');
-    expect(candidates[2].provider).toBe('openai');
+    expect(candidates[0]?.provider).toBe('google');
+    expect(candidates[1]?.provider).toBe('vercel-gateway');
+    expect(candidates[2]?.provider).toBe('openai');
   });
 
   // -------------------------------------------------------------------------
@@ -161,9 +161,9 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
 
     const candidates = getProviderCandidates();
     expect(candidates.length).toBe(3);
-    expect(candidates[0].provider).toBe('openai');
-    expect(candidates[1].provider).toBe('vercel-gateway');
-    expect(candidates[2].provider).toBe('google');
+    expect(candidates[0]?.provider).toBe('openai');
+    expect(candidates[1]?.provider).toBe('vercel-gateway');
+    expect(candidates[2]?.provider).toBe('google');
   });
 
   // -------------------------------------------------------------------------
@@ -177,9 +177,9 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
 
     const candidates = getProviderCandidates();
     expect(candidates.length).toBe(3);
-    expect(candidates[0].provider).toBe('vercel-gateway');
-    expect(candidates[1].provider).toBe('google');
-    expect(candidates[2].provider).toBe('openai');
+    expect(candidates[0]?.provider).toBe('vercel-gateway');
+    expect(candidates[1]?.provider).toBe('google');
+    expect(candidates[2]?.provider).toBe('openai');
   });
 
   // -------------------------------------------------------------------------
@@ -193,8 +193,8 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
 
     const candidates = getProviderCandidates();
     expect(candidates.length).toBe(2);
-    expect(candidates[0].provider).toBe('google');
-    expect(candidates[1].provider).toBe('openai');
+    expect(candidates[0]?.provider).toBe('google');
+    expect(candidates[1]?.provider).toBe('openai');
     expect(candidates.some((c) => c.provider === 'vercel-gateway')).toBe(false);
   });
 
@@ -261,8 +261,8 @@ describe('Vercel AI Gateway Integration & Provider Priority Audit (Prompt 7.1)',
 
     // Should have exactly 2 candidates, not 3
     expect(openaiCandidates.length).toBe(2);
-    expect(openaiCandidates[0].apiKey).toBe('sk-identical_key_12345678');
-    expect(openaiCandidates[1].apiKey).toBe('sk-different_key_87654321');
+    expect(openaiCandidates[0]?.apiKey).toBe('sk-identical_key_12345678');
+    expect(openaiCandidates[1]?.apiKey).toBe('sk-different_key_87654321');
   });
 
   // -------------------------------------------------------------------------

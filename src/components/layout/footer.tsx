@@ -29,11 +29,11 @@ export function Footer() {
             <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-100">
               Platform Modules
             </h2>
-            <ul className="mt-3 space-y-1 text-xs">
+            <ul className="mt-3 space-y-0.5 text-xs">
               <li>
                 <Link
                   href="/"
-                  className="inline-flex min-h-[24px] items-center rounded py-0.5 hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                  className="inline-flex min-h-[44px] sm:min-h-[32px] items-center rounded py-1 hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
                 >
                   Air Quality Dashboard
                 </Link>
@@ -41,7 +41,7 @@ export function Footer() {
               <li>
                 <Link
                   href="/planner"
-                  className="inline-flex min-h-[24px] items-center rounded py-0.5 hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                  className="inline-flex min-h-[44px] sm:min-h-[32px] items-center rounded py-1 hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
                 >
                   AI Daily Routine Planner
                 </Link>
@@ -49,7 +49,7 @@ export function Footer() {
               <li>
                 <Link
                   href="/indoor-air"
-                  className="inline-flex min-h-[24px] items-center rounded py-0.5 hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                  className="inline-flex min-h-[44px] sm:min-h-[32px] items-center rounded py-1 hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
                 >
                   Indoor Air Intelligence
                 </Link>
@@ -57,7 +57,7 @@ export function Footer() {
               <li>
                 <Link
                   href="/sustainable-choices"
-                  className="inline-flex min-h-[24px] items-center rounded py-0.5 hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                  className="inline-flex min-h-[44px] sm:min-h-[32px] items-center rounded py-1 hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
                 >
                   Sustainable Alternatives
                 </Link>
@@ -65,7 +65,7 @@ export function Footer() {
               <li>
                 <Link
                   href="/impact"
-                  className="inline-flex min-h-[24px] items-center rounded py-0.5 hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                  className="inline-flex min-h-[44px] sm:min-h-[32px] items-center rounded py-1 hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
                 >
                   Direct Impact Tracker
                 </Link>
@@ -73,7 +73,7 @@ export function Footer() {
               <li>
                 <Link
                   href="/community"
-                  className="inline-flex min-h-[24px] items-center rounded py-0.5 hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                  className="inline-flex min-h-[44px] sm:min-h-[32px] items-center rounded py-1 hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
                 >
                   Community Action Center
                 </Link>
@@ -81,7 +81,7 @@ export function Footer() {
               <li>
                 <Link
                   href="/assistant"
-                  className="inline-flex min-h-[24px] items-center rounded py-0.5 hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                  className="inline-flex min-h-[44px] sm:min-h-[32px] items-center rounded py-1 hover:text-emerald-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
                 >
                   Environmental AI Advisor
                 </Link>

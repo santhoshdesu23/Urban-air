@@ -11,15 +11,25 @@ import {
  * - ARAI (Automotive Research Association of India) urban passenger vehicle emissions
  * - Central Electricity Authority (CEA) India CO2 Baseline Database (Version 19)
  */
+const DEFAULT_BASELINE_FACTOR: EmissionFactor = {
+  mode: 'Petrol Passenger Car (Average 1.2L - 1.5L Urban Fleet)',
+  factorKgCO2ePerKm: 0.17, // ~170 g CO2e / km
+  source: 'DEFRA 2023 / ARAI Average Urban Vehicle Fleet Analysis',
+  referenceYear: 2024,
+  assumptions:
+    'Single occupant driving an average gasoline internal combustion car in urban conditions.',
+};
+
+const DEFAULT_ALTERNATIVE_FACTOR: EmissionFactor = {
+  mode: 'Urban Heavy Rail / Metro (Electric)',
+  factorKgCO2ePerKm: 0.018, // ~18 g CO2e / passenger-km
+  source: 'Delhi Metro Rail Corporation (DMRC) / Central Electricity Authority Grid Factors',
+  referenceYear: 2024,
+  assumptions: 'High-density electric urban transit train operating on regional grid power.',
+};
+
 export const EMISSION_FACTORS: Record<string, EmissionFactor> = {
-  petrol_car: {
-    mode: 'Petrol Passenger Car (Average 1.2L - 1.5L Urban Fleet)',
-    factorKgCO2ePerKm: 0.17, // ~170 g CO2e / km
-    source: 'DEFRA 2023 / ARAI Average Urban Vehicle Fleet Analysis',
-    referenceYear: 2024,
-    assumptions:
-      'Single occupant driving an average gasoline internal combustion car in urban conditions.',
-  },
+  petrol_car: DEFAULT_BASELINE_FACTOR,
   diesel_car: {
     mode: 'Diesel Passenger Car (Average Urban Fleet)',
     factorKgCO2ePerKm: 0.165,
@@ -34,13 +44,7 @@ export const EMISSION_FACTORS: Record<string, EmissionFactor> = {
     referenceYear: 2024,
     assumptions: 'Single rider on a 4-stroke 100-150cc commuter motorcycle/scooter.',
   },
-  metro: {
-    mode: 'Urban Heavy Rail / Metro (Electric)',
-    factorKgCO2ePerKm: 0.018, // ~18 g CO2e / passenger-km
-    source: 'Delhi Metro Rail Corporation (DMRC) / Central Electricity Authority Grid Factors',
-    referenceYear: 2024,
-    assumptions: 'High-density electric urban transit train operating on regional grid power.',
-  },
+  metro: DEFAULT_ALTERNATIVE_FACTOR,
   bus: {
     mode: 'Urban Public Bus (CNG / Clean Diesel average occupancy)',
     factorKgCO2ePerKm: 0.035, // ~35 g CO2e / passenger-km
@@ -90,8 +94,8 @@ export function calculateAvoidedEmissions(
   const validTrips = Math.max(1, tripsCount);
   const totalKm = validDistance * validTrips;
 
-  const baselineFactor = EMISSION_FACTORS[baselineMode] ?? EMISSION_FACTORS.petrol_car;
-  const alternativeFactor = EMISSION_FACTORS[alternativeMode] ?? EMISSION_FACTORS.metro;
+  const baselineFactor = EMISSION_FACTORS[baselineMode] ?? DEFAULT_BASELINE_FACTOR;
+  const alternativeFactor = EMISSION_FACTORS[alternativeMode] ?? DEFAULT_ALTERNATIVE_FACTOR;
 
   const baselineEmissions = totalKm * baselineFactor.factorKgCO2ePerKm;
   const alternativeEmissions = totalKm * alternativeFactor.factorKgCO2ePerKm;

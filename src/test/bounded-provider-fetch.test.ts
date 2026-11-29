@@ -188,7 +188,9 @@ describe('2. Normal Responses Below Byte Limit', () => {
     });
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
-    const [url, init] = mockFetch.mock.calls[0];
+    const firstCall = mockFetch.mock.calls[0];
+    if (!firstCall) throw new Error('Expected mockFetch call');
+    const [url, init] = firstCall;
     expect(url).toBe('https://api.openai.com/v1/chat/completions');
     expect(init.method).toBe('POST');
     expect(init.headers['Authorization']).toBe('Bearer sk-fake-key-test');

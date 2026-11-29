@@ -119,4 +119,74 @@ describe('Deterministic Environmental Intelligence Engine', () => {
       expect(resNO2.summary).toContain('dominant: NO2');
     });
   });
+
+  describe('Additional AQI Tiers, Null Telemetry, Purifier & Winter Branches (C-4)', () => {
+    it('handles currentAqi: null with precautionary guidance and Moderate confidence across queries', () => {
+      const unknownReq = { ...baseReq, currentAqi: null, dominantPollutant: null };
+
+      const runRes = generateDeterministicResponse(unknownReq);
+      expect(runRes.summary).toContain('unavailable');
+      expect(runRes.confidence).toBe('Moderate');
+
+      const winRes = generateDeterministicResponse({
+        ...unknownReq,
+        message: 'Can I open my windows now?',
+      });
+      expect(winRes.summary).toContain('unavailable');
+      expect(winRes.confidence).toBe('Moderate');
+
+      const genRes = generateDeterministicResponse({
+        ...unknownReq,
+        message: 'How should I plan my day?',
+      });
+      expect(genRes.summary).toContain('Data unavailable');
+      expect(genRes.recommendedActions[0]).toContain('visibility');
+      expect(genRes.confidence).toBe('Moderate');
+    });
+
+    it('recommends safe outdoor activity and cross-ventilation for low and moderate AQI (<= 150)', () => {
+      const lowReq = { ...baseReq, currentAqi: 65 };
+      const modReq = { ...baseReq, currentAqi: 135 };
+
+      const lowRun = generateDeterministicResponse(lowReq);
+      expect(lowRun.summary).toContain('favorable');
+      expect(lowRun.confidence).toBe('High');
+
+      const modVentilate = generateDeterministicResponse({
+        ...modReq,
+        message: 'Should I ventilate the bedroom?',
+      });
+      expect(modVentilate.summary).toContain('safely open windows');
+      expect(modVentilate.recommendedActions[0]).toContain('cross-ventilation');
+
+      const modGeneral = generateDeterministicResponse({
+        ...modReq,
+        message: 'Tell me how the air feels today.',
+      });
+      expect(modGeneral.recommendedActions[0]).toContain('Outdoor activities are generally safe');
+    });
+
+    it('routes purifier/indoor-mitigation and winter-smog queries to their specialized responses', () => {
+      const purifierRes = generateDeterministicResponse({
+        ...baseReq,
+        message: 'How do I improve indoor air without a purifier?',
+      });
+      expect(purifierRes.summary).toContain('indoor air quality');
+      expect(purifierRes.recommendedActions.join(' ').toLowerCase()).toContain('damp-mop');
+      expect(purifierRes.safetyCaveats.join(' ')).toContain('True HEPA filter');
+
+      const winterSmogRes = generateDeterministicResponse({
+        ...baseReq,
+        message: 'How should my family handle winter smog inversions?',
+      });
+      expect(winterSmogRes.summary).toContain('sanctuary room');
+      expect(winterSmogRes.sources).toContain('CPCB Emergency Smog Response Protocols (GRAP)');
+
+      const generalWinterRes = generateDeterministicResponse({
+        ...baseReq,
+        message: 'What should I know about winter morning inversion air?',
+      });
+      expect(generalWinterRes.summary).toContain('morning inversions');
+    });
+  });
 });

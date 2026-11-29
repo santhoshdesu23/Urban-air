@@ -230,13 +230,9 @@ function buildUserPrompt(context: AuthoritativeContext): string {
         isDataAvailable && authoritativeAqi !== null ? (authoritativeDominant ?? null) : null,
     },
     untrustedUserMetadata: {
-      locationLabel: sanitizeUntrustedContextText(
-        effectiveReq.locationName,
-        100,
-        'Selected Location'
-      ),
-      lifestyle: sanitizeUntrustedContextText(effectiveReq.lifestyle, 50, 'Standard'),
-      transport: sanitizeUntrustedContextText(effectiveReq.transport, 50, 'Standard'),
+      locationLabel: effectiveReq.locationName,
+      lifestyle: effectiveReq.lifestyle ?? 'Standard',
+      transport: effectiveReq.transport ?? 'Standard',
       hasSensitiveMembers: Boolean(effectiveReq.hasSensitiveMembers),
     },
     userQuestion: effectiveReq.message,
@@ -386,7 +382,7 @@ async function executeProviderWaterfall(params: WaterfallParams): Promise<Waterf
   const { perAttemptTimeoutMs, maxRouteBudgetMs } = getTimeoutSettings();
   const routeStartTime = Date.now();
 
-  for (let i = 0; i < candidates.length; i++) {
+  for (const [i, candidate] of candidates.entries()) {
     if (clientSignal?.aborted) {
       console.info('[BreatheWise AI] Request cancelled by client; aborting waterfall execution.');
       return { status: 'aborted' };
@@ -401,7 +397,6 @@ async function executeProviderWaterfall(params: WaterfallParams): Promise<Waterf
       break;
     }
 
-    const candidate = candidates[i];
     const attemptTimeoutMs = Math.min(perAttemptTimeoutMs, remainingBudget);
 
     const attemptResult = await executeSingleProviderAttempt({
@@ -458,7 +453,9 @@ export async function POST(request: NextRequest) {
       }
 
       // 2. Validate input schema strictly
-      const parseResult = await safeParseJsonBody(request, assistantRequestSchema);
+      const parseResult = await safeParseJsonBody(request, assistantRequestSchema, {
+        headers: rateLimitHeaders,
+      });
       if (!parseResult.success) {
         return parseResult.response;
       }

@@ -56,7 +56,7 @@ function RoutineStepCard({
       <button
         type="button"
         onClick={() => onToggleComplete(item.id)}
-        className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1 ${
+        className={`relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1 ${
           item.completed
             ? 'border-emerald-700 bg-emerald-700 text-white'
             : 'border-slate-500 bg-white text-slate-700 hover:border-emerald-700 hover:text-emerald-800'
@@ -96,7 +96,7 @@ function RoutineStepCard({
               type="button"
               onClick={() => onToggleSkip(item.id)}
               aria-pressed={item.skipped}
-              className="min-h-[32px] rounded-md border border-slate-500 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
+              className="min-h-[44px] sm:min-h-[32px] rounded-md border border-slate-500 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
             >
               {item.skipped ? 'Unskip' : 'Skip'}
             </button>
@@ -125,7 +125,7 @@ function RoutineStepCard({
             type="button"
             onClick={() => onToggleExpand(item.id)}
             aria-expanded={isExpanded}
-            className="flex min-h-[32px] items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
+            className="flex min-h-[44px] sm:min-h-[32px] items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
           >
             {isExpanded ? (
               <>
@@ -325,7 +325,7 @@ export function RoutineTimeline({
       </div>
 
       {/* Routine Timeline Items */}
-      <div className="relative space-y-4 before:absolute before:inset-0 before:left-6 before:h-full before:w-0.5 before:bg-slate-200 sm:before:left-7">
+      <div className="relative space-y-4 before:absolute before:inset-0 before:left-[38px] before:h-full before:w-0.5 before:bg-slate-200 sm:before:left-[42px]">
         {plan.items.map((item) => (
           <RoutineStepCard
             key={item.id}

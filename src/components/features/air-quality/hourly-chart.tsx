@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import { HourlyForecastPoint } from '@/types/air-quality';
 import { AlertTriangle, TrendingUp, Sun, HelpCircle, Table2 } from 'lucide-react';
+import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 
 interface HourlyChartProps {
   hourly: HourlyForecastPoint[];
@@ -65,9 +66,10 @@ function CustomTooltip({
   payload?: Array<{ payload: ChartDatum }>;
   label?: string;
 }>) {
-  if (!active || !payload || payload.length === 0) return null;
+  const firstEntry = payload?.[0];
+  if (!active || !firstEntry) return null;
 
-  const data = payload[0].payload;
+  const data = firstEntry.payload;
   const aqiDisplay = data.cpcbAqi ?? 'Forecast unavailable';
   const statusMeta = getOutdoorStatusMeta(data.isOutdoorOk, 'Data unavailable');
 
@@ -103,8 +105,9 @@ function selectHourlyForecastSlice(
   hourly: HourlyForecastPoint[],
   forecastHorizon: 24 | 48
 ): ChartDatum[] {
+  const firstPoint = hourly[0];
   const firstPtEpoch =
-    hourly.length > 0 && typeof hourly[0].timeEpochMs === 'number' ? hourly[0].timeEpochMs : null;
+    firstPoint && typeof firstPoint.timeEpochMs === 'number' ? firstPoint.timeEpochMs : null;
   const horizonMs = forecastHorizon * 3600000;
 
   const filteredPoints =
@@ -255,6 +258,7 @@ function HourlyForecastTable({
 export function HourlyChart({ hourly, bestWindow, highestRisk }: Readonly<HourlyChartProps>) {
   const [forecastHorizon, setForecastHorizon] = useState<24 | 48>(24);
   const [showDataTable, setShowDataTable] = useState(false);
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   const { displayData, maxAqi, hasAnyValidPoints } = useMemo(() => {
     const mapped = selectHourlyForecastSlice(hourly ?? [], forecastHorizon);
@@ -361,51 +365,58 @@ export function HourlyChart({ hourly, bestWindow, highestRisk }: Readonly<Hourly
       {/* Chart Visualizer */}
       <div className="mt-6 h-64 w-full" role="img" aria-label={accessibleSummary}>
         {hasAnyValidPoints ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={displayData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-              <defs>
-                <linearGradient id="aqiGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#047857" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#047857" stopOpacity={0.0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-              <XAxis
-                dataKey="time"
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 11, fill: '#475569' }}
-                interval="preserveStartEnd"
-              />
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 11, fill: '#475569' }}
-                domain={[0, Math.ceil(maxAqi * 1.15)]}
-              />
-              <Tooltip content={<CustomTooltip />} />
-              <ReferenceLine
-                y={100}
-                stroke="#3f6212"
-                strokeDasharray="4 4"
-                label={{
-                  value: 'CPCB Satisfactory (100)',
-                  position: 'insideTopRight',
-                  fill: '#3f6212',
-                  fontSize: 10,
-                }}
-              />
-              <Area
-                type="monotone"
-                dataKey="cpcbAqi"
-                stroke="#047857"
-                strokeWidth={2.5}
-                fillOpacity={1}
-                fill="url(#aqiGradient)"
-                connectNulls={false}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+          <div className="h-full w-full" aria-hidden="true">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={displayData}
+                accessibilityLayer={false}
+                margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+              >
+                <defs>
+                  <linearGradient id="aqiGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#047857" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#047857" stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                <XAxis
+                  dataKey="time"
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fontSize: 11, fill: '#475569' }}
+                  interval="preserveStartEnd"
+                />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fontSize: 11, fill: '#475569' }}
+                  domain={[0, Math.ceil(maxAqi * 1.15)]}
+                />
+                <Tooltip content={<CustomTooltip />} />
+                <ReferenceLine
+                  y={100}
+                  stroke="#3f6212"
+                  strokeDasharray="4 4"
+                  label={{
+                    value: 'CPCB Satisfactory (100)',
+                    position: 'insideTopRight',
+                    fill: '#3f6212',
+                    fontSize: 10,
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="cpcbAqi"
+                  stroke="#047857"
+                  strokeWidth={2.5}
+                  fillOpacity={1}
+                  fill="url(#aqiGradient)"
+                  connectNulls={false}
+                  isAnimationActive={!prefersReducedMotion}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
         ) : (
           <div className="flex h-full flex-col items-center justify-center rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-600 p-6">
             <HelpCircle className="h-6 w-6 text-slate-500 mb-2" aria-hidden="true" />

@@ -216,6 +216,7 @@ export function IndoorView() {
     if (nextIndex !== null) {
       event.preventDefault();
       const targetTab = INDOOR_GUIDE_TABS[nextIndex];
+      if (!targetTab) return;
       setSelectedCategory(targetTab.id);
       tabRefs.current[targetTab.id]?.focus();
     }
@@ -308,7 +309,7 @@ export function IndoorView() {
             <h2 id="checklist-heading" className="text-lg font-bold text-slate-900">
               Interactive Indoor Protection Checklist
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Check off daily actions to safeguard your family&apos;s indoor breathing zone.
             </p>
           </div>
@@ -401,7 +402,7 @@ export function IndoorView() {
           <h2 id="budget-solutions-heading" className="text-lg font-bold text-slate-900">
             Solutions by Budget Tier
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             Meaningful air quality interventions calibrated to free, low-cost, and moderate budgets.
           </p>
         </div>
@@ -423,7 +424,7 @@ export function IndoorView() {
                     </span>
                   </div>
 
-                  <h3 className="mt-3 text-xs font-bold uppercase tracking-wider text-slate-500">
+                  <h3 className="mt-3 text-xs font-bold uppercase tracking-wider text-slate-600">
                     {data.title}
                   </h3>
 
@@ -440,7 +441,7 @@ export function IndoorView() {
                   </ul>
                 </div>
 
-                <div className="mt-6 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+                <div className="mt-6 border-t border-slate-100 pt-3 text-[11px] text-slate-600">
                   <strong className="text-slate-700">Realistic Limitations:</strong>{' '}
                   {data.limitations}
                 </div>

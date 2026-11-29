@@ -206,8 +206,8 @@ describe('AI Provider Timeout & Fallback Handling (Prompt 5)', () => {
 
     // Verify ordering: Attempt 1 was aborted BEFORE Attempt 2 finished
     expect(signals.length).toBe(2);
-    expect(signals[0].aborted).toBe(true);
-    expect(signals[1].aborted).toBe(false);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
 
     expect(executionOrder).toEqual(['start-1', 'aborted-1', 'start-2', 'finish-2']);
   });

@@ -25,16 +25,50 @@ interface UseAccessibleDialogOptions {
   onClose: () => void;
 }
 
+function isNotExplicitlyHiddenOrDisabled(el: HTMLElement): boolean {
+  if (el.matches(':disabled') || el.closest('[hidden], [inert], [aria-hidden="true"]') !== null) {
+    return false;
+  }
+  if (typeof globalThis !== 'undefined' && typeof globalThis.getComputedStyle === 'function') {
+    const style = globalThis.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden') {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isFocusableElementVisible(el: HTMLElement): boolean {
+  if (el === document.activeElement) {
+    return true;
+  }
+  if (!isNotExplicitlyHiddenOrDisabled(el)) {
+    return false;
+  }
+  return el.getClientRects().length > 0;
+}
+
 function focusInitialDialogElement(
   dialogEl: HTMLElement | null,
   initialFocusRef?: RefObject<HTMLElement | null>
 ): void {
-  if (initialFocusRef?.current) {
+  if (initialFocusRef?.current && isFocusableElementVisible(initialFocusRef.current)) {
     initialFocusRef.current.focus();
     return;
   }
-  const firstFocusable = dialogEl?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-  firstFocusable?.focus();
+  if (!dialogEl) {
+    return;
+  }
+  const candidates = Array.from(dialogEl.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+  const initialFallback =
+    initialFocusRef?.current && isNotExplicitlyHiddenOrDisabled(initialFocusRef.current)
+      ? initialFocusRef.current
+      : undefined;
+  const firstVisible =
+    candidates.find(isFocusableElementVisible) ??
+    initialFallback ??
+    candidates.find(isNotExplicitlyHiddenOrDisabled);
+  firstVisible?.focus();
 }
 
 function handleDialogTabKey(event: KeyboardEvent, dialogEl: HTMLElement | null): void {
@@ -42,7 +76,7 @@ function handleDialogTabKey(event: KeyboardEvent, dialogEl: HTMLElement | null):
     return;
   }
   const focusables = Array.from(dialogEl.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => el.offsetParent !== null || el === document.activeElement
+    isFocusableElementVisible
   );
 
   if (focusables.length === 0) {
@@ -52,6 +86,10 @@ function handleDialogTabKey(event: KeyboardEvent, dialogEl: HTMLElement | null):
 
   const first = focusables[0];
   const last = focusables[focusables.length - 1];
+  if (!first || !last) {
+    event.preventDefault();
+    return;
+  }
 
   if (event.shiftKey && document.activeElement === first) {
     event.preventDefault();

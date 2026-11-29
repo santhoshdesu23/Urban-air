@@ -195,7 +195,7 @@ function useCopyActionPlanNotice() {
 export function CommunityView() {
   const [challenges, setChallenges] = useState<CommunityChallenge[]>(COMMUNITY_CHALLENGES);
   const [selectedChallengeId, setSelectedChallengeId] = useState<string>(
-    COMMUNITY_CHALLENGES[0].id
+    COMMUNITY_CHALLENGES[0]?.id ?? ''
   );
   const { copiedNotice, copyStatusMessage, copyPlan } = useCopyActionPlanNotice();
 
@@ -223,9 +223,15 @@ export function CommunityView() {
   };
 
   const activeChallenge = challenges.find((c) => c.id === selectedChallengeId) ?? challenges[0];
+  if (!activeChallenge) {
+    return null;
+  }
 
   const completedSteps = activeChallenge.steps.filter((s) => s.completed).length;
-  const progressPercent = Math.round((completedSteps / activeChallenge.steps.length) * 100);
+  const progressPercent =
+    activeChallenge.steps.length > 0
+      ? Math.round((completedSteps / activeChallenge.steps.length) * 100)
+      : 0;
 
   const handleCopyPlan = () => {
     copyPlan(activeChallenge);
@@ -254,7 +260,7 @@ export function CommunityView() {
       <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 text-xs text-blue-900 flex items-start gap-3">
         <Info className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" aria-hidden="true" />
         <div>
-          <strong className="text-blue-950 font-bold">Local-Only Tracking Transparency: </strong>
+          <strong className="text-blue-950 font-bold">Local-Only Tracking Transparency: </strong>{' '}
           Your challenge steps and progress are stored entirely in your local browser storage.
           BreatheWise never displays fake online community member counts or fabricated user numbers.
         </div>
@@ -365,7 +371,7 @@ export function CommunityView() {
           <h2 id="institutional-guides-heading" className="text-lg font-bold text-slate-900">
             Official Guidelines & Helplines
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             How to file complaints against open waste burning and implement institutional clean air
             policies.
           </p>

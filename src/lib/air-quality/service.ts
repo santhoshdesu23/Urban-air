@@ -9,8 +9,16 @@ export interface PresetLocation {
   longitude: number;
 }
 
-export const PRESET_LOCATIONS: PresetLocation[] = [
-  { name: 'New Delhi', admin1: 'Delhi', country: 'India', latitude: 28.6139, longitude: 77.209 },
+export const DEFAULT_PRESET_LOCATION: PresetLocation = {
+  name: 'New Delhi',
+  admin1: 'Delhi',
+  country: 'India',
+  latitude: 28.6139,
+  longitude: 77.209,
+};
+
+export const PRESET_LOCATIONS: [PresetLocation, ...PresetLocation[]] = [
+  DEFAULT_PRESET_LOCATION,
   { name: 'Mumbai', admin1: 'Maharashtra', country: 'India', latitude: 19.076, longitude: 72.8777 },
   {
     name: 'Bengaluru',

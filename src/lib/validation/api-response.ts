@@ -53,6 +53,7 @@ export function apiErrorResponse(
 export interface ParseJsonOptions {
   maxSizeBytes?: number;
   customErrorMessage?: string;
+  headers?: HeadersInit;
 }
 
 const DEFAULT_MAX_SIZE_BYTES = 64 * 1024; // 64 KB
@@ -199,7 +200,9 @@ export async function safeParseJsonBody<T>(
       response: apiErrorResponse(
         'Content-Type must be application/json',
         'UNSUPPORTED_MEDIA_TYPE',
-        415
+        415,
+        undefined,
+        options.headers
       ),
     };
   }
@@ -214,19 +217,33 @@ export async function safeParseJsonBody<T>(
         response: apiErrorResponse(
           `Payload too large. Maximum size is ${Math.round(maxBytes / 1024)}KB.`,
           'PAYLOAD_TOO_LARGE',
-          413
+          413,
+          undefined,
+          options.headers
         ),
       };
     }
     if (bodyRead.kind === 'aborted') {
       return {
         success: false,
-        response: apiErrorResponse('Request cancelled by client', 'REQUEST_ABORTED', 499),
+        response: apiErrorResponse(
+          'Request cancelled by client',
+          'REQUEST_ABORTED',
+          499,
+          undefined,
+          options.headers
+        ),
       };
     }
     return {
       success: false,
-      response: apiErrorResponse('Failed to read request body', 'VALIDATION_ERROR', 400),
+      response: apiErrorResponse(
+        'Failed to read request body',
+        'VALIDATION_ERROR',
+        400,
+        undefined,
+        options.headers
+      ),
     };
   }
 
@@ -239,7 +256,13 @@ export async function safeParseJsonBody<T>(
   } catch {
     return {
       success: false,
-      response: apiErrorResponse('Invalid JSON payload', 'INVALID_JSON', 400),
+      response: apiErrorResponse(
+        'Invalid JSON payload',
+        'INVALID_JSON',
+        400,
+        undefined,
+        options.headers
+      ),
     };
   }
 
@@ -256,7 +279,9 @@ export async function safeParseJsonBody<T>(
       response: apiErrorResponse(
         options.customErrorMessage ?? 'Invalid request data',
         'VALIDATION_ERROR',
-        400
+        400,
+        undefined,
+        options.headers
       ),
     };
   }
@@ -267,7 +292,13 @@ export async function safeParseJsonBody<T>(
     const defaultMsg = options.customErrorMessage ?? 'Invalid request data';
     return {
       success: false,
-      response: apiErrorResponse(defaultMsg, 'VALIDATION_ERROR', 400, parsed.error.issues),
+      response: apiErrorResponse(
+        defaultMsg,
+        'VALIDATION_ERROR',
+        400,
+        parsed.error.issues,
+        options.headers
+      ),
     };
   }
 

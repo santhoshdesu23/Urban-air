@@ -333,7 +333,7 @@ describe('14. Cross-Instance State Sharing via Shared Backend', () => {
         eval: vi
           .fn()
           .mockImplementation((_script: string, keys: string[], args: (string | number)[]) => {
-            const key = keys[0];
+            const key = keys[0] ?? '';
             const limit = Number(args[0]);
             const current = sharedStore.get(key) ?? 0;
             if (current >= limit) {

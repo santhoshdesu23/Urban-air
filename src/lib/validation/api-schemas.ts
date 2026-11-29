@@ -228,6 +228,10 @@ const DEFAULT_JSON_LIMITS: JsonComplexityLimits = {
   maxTotalNodes: 1500,
 };
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function enqueueContainerChildren(
   node: object,
   depth: number,
@@ -244,13 +248,16 @@ function enqueueContainerChildren(
     return { ok: true };
   }
 
-  const keys = Object.keys(node);
-  if (keys.length > limits.maxObjectKeys) {
+  if (!isPlainRecord(node)) {
+    return { ok: true };
+  }
+
+  const entries = Object.entries(node);
+  if (entries.length > limits.maxObjectKeys) {
     return { ok: false, reason: 'Object key count exceeds maximum allowed bound' };
   }
-  const record = node as Record<string, unknown>;
-  for (const key of keys) {
-    stack.push({ value: record[key], depth: depth + 1 });
+  for (const [, entryValue] of entries) {
+    stack.push({ value: entryValue, depth: depth + 1 });
   }
   return { ok: true };
 }

@@ -297,7 +297,13 @@ describe('Component Rendering & Accessibility', () => {
       return (
         <>
           {dailyPlan && dailyPlan.items.length > 0 ? (
-            <button type="button" onClick={() => toggleRoutineComplete(dailyPlan.items[0].id)}>
+            <button
+              type="button"
+              onClick={() => {
+                const firstItem = dailyPlan.items[0];
+                if (firstItem) toggleRoutineComplete(firstItem.id);
+              }}
+            >
               Complete First Step
             </button>
           ) : null}
@@ -418,12 +424,14 @@ describe('Component Rendering & Accessibility', () => {
       .getAllByRole('button')
       .filter((btn) => btn.hasAttribute('aria-pressed') && btn.textContent?.includes('Steps'));
     expect(cards.length).toBeGreaterThanOrEqual(2);
-    expect(cards[0].getAttribute('aria-pressed')).toBe('true');
-    expect(cards[1].getAttribute('aria-pressed')).toBe('false');
+    const [firstCard, secondCard] = cards;
+    if (!firstCard || !secondCard) throw new Error('Expected two challenge cards');
+    expect(firstCard.getAttribute('aria-pressed')).toBe('true');
+    expect(secondCard.getAttribute('aria-pressed')).toBe('false');
 
-    fireEvent.click(cards[1]);
-    expect(cards[0].getAttribute('aria-pressed')).toBe('false');
-    expect(cards[1].getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(secondCard);
+    expect(firstCard.getAttribute('aria-pressed')).toBe('false');
+    expect(secondCard.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('renders semantic fieldset/legend groups in ProfileModal and modeled provenance in AssistantView', async () => {
@@ -516,7 +524,9 @@ describe('WCAG 2.2 AA Contrast, Borders & Focus Visibility (Prompt 8.22)', () =>
 
   it('renders skipped routine cards with opaque high-contrast surface and explicit Skipped badge without opacity-60', () => {
     const plan = generateDailyPlan(DEFAULT_PLANNER_PROFILE, mockData);
-    plan.items[0].skipped = true;
+    const firstPlanItem = plan.items[0];
+    if (!firstPlanItem) throw new Error('Expected at least one plan item');
+    firstPlanItem.skipped = true;
 
     const { container } = render(
       <RoutineTimeline
@@ -797,16 +807,7 @@ describe('LocationModal Mobile Scroll & Accessible Dialog Behavior (Prompt 8.22)
       return Promise.resolve(createJsonFetchResponse(mockData));
     });
 
-    const offsetParentDescriptor = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      'offsetParent'
-    );
-    Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
-      configurable: true,
-      get() {
-        return document.body;
-      },
-    });
+    const clientRectsSpy = spyVisibleClientRects();
 
     try {
       render(
@@ -848,11 +849,7 @@ describe('LocationModal Mobile Scroll & Accessible Dialog Behavior (Prompt 8.22)
       });
       expect(document.activeElement).toBe(trigger);
     } finally {
-      if (offsetParentDescriptor) {
-        Object.defineProperty(HTMLElement.prototype, 'offsetParent', offsetParentDescriptor);
-      } else {
-        delete (HTMLElement.prototype as { offsetParent?: unknown }).offsetParent;
-      }
+      clientRectsSpy.mockRestore();
     }
   });
 });
@@ -948,10 +945,10 @@ describe('Navigation, Target Size & Layout Obscuration (Prompt 8.23)', () => {
     expect(stdButtons.every((btn) => btn.className.includes('min-h-[32px]'))).toBe(true);
 
     const skipBtns = screen.getAllByRole('button', { name: /^(Skip|Unskip)$/ });
-    expect(skipBtns[0].className).toContain('min-h-[32px]');
+    expect(skipBtns[0]?.className).toContain('min-h-[32px]');
 
     const expandBtns = screen.getAllByRole('button', { name: /More details/i });
-    expect(expandBtns[0].className).toContain('min-h-[32px]');
+    expect(expandBtns[0]?.className).toContain('min-h-[32px]');
 
     const headerBar = container.querySelector('header .flex-wrap');
     expect(headerBar).not.toBeNull();
@@ -1264,6 +1261,24 @@ function createDomRect(width: number, height: number): DOMRect {
   };
 }
 
+function createDomRectList(rects: DOMRect[]): DOMRectList {
+  const list: DOMRectList = Object.assign([...rects], {
+    item: (index: number) => rects[index] ?? null,
+  });
+  return list;
+}
+
+function spyVisibleClientRects() {
+  return vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    if (this.hasAttribute('hidden') || this.style.display === 'none') {
+      return createDomRectList([]);
+    }
+    return createDomRectList([createDomRect(100, 32)]);
+  });
+}
+
 function mockDelayedLocationSearch(): PendingSearchRequest[] {
   const searchRequests: PendingSearchRequest[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
@@ -1290,16 +1305,7 @@ describe('LocationModal Portal, Header Measurement, Focus Offsets & Redirects (P
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(createJsonFetchResponse(mockData));
     document.body.style.overflow = 'auto';
 
-    const offsetParentDescriptor = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      'offsetParent'
-    );
-    Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
-      configurable: true,
-      get() {
-        return document.body;
-      },
-    });
+    const clientRectsSpy = spyVisibleClientRects();
 
     try {
       const { container } = render(
@@ -1334,11 +1340,7 @@ describe('LocationModal Portal, Header Measurement, Focus Offsets & Redirects (P
       expect(container.hasAttribute('inert')).toBe(false);
       expect(document.activeElement).toBe(trigger);
     } finally {
-      if (offsetParentDescriptor) {
-        Object.defineProperty(HTMLElement.prototype, 'offsetParent', offsetParentDescriptor);
-      } else {
-        delete (HTMLElement.prototype as { offsetParent?: unknown }).offsetParent;
-      }
+      clientRectsSpy.mockRestore();
     }
   });
 
@@ -1411,15 +1413,15 @@ describe('Location Search Stale-Response Race & Abort Handling (Prompt 8.25)', (
 
     // Replace query while request 1 is still pending
     fireEvent.change(combobox, { target: { value: 'De' } });
-    expect(searchRequests[0].signal?.aborted).toBe(true);
+    expect(searchRequests[0]?.signal?.aborted).toBe(true);
 
     await waitFor(() => {
       expect(searchRequests).toHaveLength(2);
     });
-    expect(searchRequests[1].url).toContain('q=De');
+    expect(searchRequests[1]?.url).toContain('q=De');
 
     // Newer request resolves first
-    searchRequests[1].resolve(
+    searchRequests[1]?.resolve(
       createJsonFetchResponse({
         results: [
           {
@@ -1438,7 +1440,7 @@ describe('Location Search Stale-Response Race & Abort Handling (Prompt 8.25)', (
     });
 
     // Even if an older delayed promise settles afterwards, Pune must NOT overwrite Delhi
-    searchRequests[0].resolve(
+    searchRequests[0]?.resolve(
       createJsonFetchResponse({
         results: [
           {
@@ -1475,7 +1477,7 @@ describe('Location Search Stale-Response Race & Abort Handling (Prompt 8.25)', (
 
     // Clearing query aborts in-flight search cleanly with no error alert/status
     fireEvent.change(combobox, { target: { value: '' } });
-    expect(searchRequests[0].signal?.aborted).toBe(true);
+    expect(searchRequests[0]?.signal?.aborted).toBe(true);
     expect(screen.queryByText(/Unable to search locations/i)).toBeNull();
 
     // Start another request then unmount before it finishes
@@ -1484,7 +1486,7 @@ describe('Location Search Stale-Response Race & Abort Handling (Prompt 8.25)', (
       expect(searchRequests).toHaveLength(2);
     });
     unmount();
-    expect(searchRequests[1].signal?.aborted).toBe(true);
+    expect(searchRequests[1]?.signal?.aborted).toBe(true);
   });
 
   it('handles no results, failed requests, and successful city selection cleanly', async () => {

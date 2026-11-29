@@ -2,28 +2,134 @@
 
 import React, { useRef, useState } from 'react';
 import { X, Sliders, Check, User, Home, DollarSign } from 'lucide-react';
-import { useApp } from '@/lib/context/app-context';
-import { LifestyleType, TransportMode, UserPlannerProfile } from '@/types/planner';
+import { usePlanner } from '@/lib/context/app-context';
+import { UserPlannerProfile } from '@/types/planner';
 import { useAccessibleDialog } from '@/hooks/use-accessible-dialog';
 import { ClientPortal } from '@/components/ui/client-portal';
 import { parseNumericDraft } from '@/lib/validation/numeric-draft';
+import {
+  BUDGET_TIER_OPTIONS,
+  COMMUTE_MINUTES_DRAFT_OPTIONS,
+  EXERCISE_OPTIONS,
+  LIFESTYLE_OPTIONS,
+  TRANSPORT_OPTIONS,
+  parseExercisePreference,
+  parseLifestyleType,
+  parseTransportMode,
+} from '@/components/features/planner/profile-constants';
 
-function parseCommuteMinutesDraft(rawValue: string): {
-  valid: boolean;
-  value: number;
-  error: string | null;
-} {
-  return parseNumericDraft(rawValue, {
-    min: 0,
-    max: 180,
-    integer: true,
-    unitLabel: 'minutes',
-    valueLabel: 'commute duration',
-  });
+const HOUSEHOLD_MEMBER_CHECKS: ReadonlyArray<{
+  key: 'hasChildren' | 'hasSeniors' | 'hasSensitiveMembers';
+  label: string;
+}> = [
+  { key: 'hasChildren', label: 'Children at Home' },
+  { key: 'hasSeniors', label: 'Older Adults (65+)' },
+  { key: 'hasSensitiveMembers', label: 'Pollution Sensitive (Allergies)' },
+];
+
+const HOME_FACILITY_CHECKS: ReadonlyArray<{
+  key: 'hasAirPurifier' | 'hasKitchenExhaust';
+  label: string;
+}> = [
+  { key: 'hasAirPurifier', label: 'Air Purifier Available' },
+  { key: 'hasKitchenExhaust', label: 'Kitchen Exhaust Fan Available' },
+];
+
+function HouseholdFacilitiesFieldset({
+  formData,
+  setFormData,
+}: Readonly<{
+  formData: UserPlannerProfile;
+  setFormData: React.Dispatch<React.SetStateAction<UserPlannerProfile>>;
+}>) {
+  return (
+    <fieldset className="rounded-2xl border border-slate-200/80 p-4 bg-slate-50/50">
+      <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+        <Home className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" /> Household &amp;
+        Facilities
+      </legend>
+
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {HOUSEHOLD_MEMBER_CHECKS.map((item) => (
+          <label
+            key={item.key}
+            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs text-slate-800 cursor-pointer hover:bg-slate-50"
+          >
+            <input
+              type="checkbox"
+              checked={formData[item.key]}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setFormData((prev) => ({ ...prev, [item.key]: checked }));
+              }}
+              className="h-4 w-4 rounded border-slate-500 text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
+            />
+            <span>{item.label}</span>
+          </label>
+        ))}
+      </div>
+
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {HOME_FACILITY_CHECKS.map((item) => (
+          <label
+            key={item.key}
+            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs text-slate-800 cursor-pointer hover:bg-slate-50"
+          >
+            <input
+              type="checkbox"
+              checked={formData[item.key]}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setFormData((prev) => ({ ...prev, [item.key]: checked }));
+              }}
+              className="h-4 w-4 rounded border-slate-500 text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
+            />
+            <span>{item.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function BudgetTierFieldset({
+  budgetTier,
+  onSelectTier,
+}: Readonly<{
+  budgetTier: UserPlannerProfile['budgetTier'];
+  onSelectTier: (tierId: (typeof BUDGET_TIER_OPTIONS)[number]['id']) => void;
+}>) {
+  return (
+    <fieldset className="rounded-2xl border border-slate-200/80 p-4 bg-slate-50/50">
+      <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+        <DollarSign className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" /> Solution Budget
+        Preference
+      </legend>
+
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {BUDGET_TIER_OPTIONS.map((tier) => (
+          <button
+            key={tier.id}
+            type="button"
+            onClick={() => onSelectTier(tier.id)}
+            aria-pressed={budgetTier === tier.id}
+            className={`flex flex-col rounded-xl border p-2.5 text-center text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1 ${
+              budgetTier === tier.id
+                ? 'border-emerald-700 bg-emerald-50 text-emerald-950 font-bold ring-1 ring-emerald-700'
+                : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+            }`}
+          >
+            <span>{tier.label}</span>
+            <span className="text-[11px] text-slate-600 font-normal">{tier.sub}</span>
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
 }
 
 function ProfileModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
-  const { profile, updateProfile } = useApp();
+  const { profile, updateProfile } = usePlanner();
   const [formData, setFormData] = useState<UserPlannerProfile>({ ...profile });
   const [commuteMinutesDraft, setCommuteMinutesDraft] = useState(() =>
     String(profile.typicalCommuteMinutes)
@@ -37,7 +143,7 @@ function ProfileModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
 
   const handleSave = (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const validation = parseCommuteMinutesDraft(commuteMinutesDraft);
+    const validation = parseNumericDraft(commuteMinutesDraft, COMMUTE_MINUTES_DRAFT_OPTIONS);
     if (!validation.valid) {
       setCommuteError(validation.error);
       commuteInputRef.current?.focus();
@@ -65,13 +171,13 @@ function ProfileModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
         <button
           type="button"
           onClick={onClose}
-          className="absolute right-5 top-5 rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
+          className="absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
           aria-label="Close Profile Editor"
         >
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 pr-12">
           <div className="rounded-xl bg-emerald-100 p-2 text-emerald-800">
             <Sliders className="h-5 w-5" aria-hidden="true" />
           </div>
@@ -105,17 +211,19 @@ function ProfileModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
                   ref={firstFieldRef}
                   id="profile-lifestyle"
                   value={formData.lifestyle}
-                  onChange={(e) =>
-                    setFormData({ ...formData, lifestyle: e.target.value as LifestyleType })
-                  }
+                  onChange={(e) => {
+                    const nextLifestyle = parseLifestyleType(e.target.value);
+                    if (nextLifestyle) {
+                      setFormData((prev) => ({ ...prev, lifestyle: nextLifestyle }));
+                    }
+                  }}
                   className="mt-1 w-full rounded-xl border border-slate-500 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-1"
                 >
-                  <option value="working_professional">Working Professional</option>
-                  <option value="student">Student / Academic</option>
-                  <option value="work_from_home">Work From Home (Remote)</option>
-                  <option value="homemaker">Homemaker</option>
-                  <option value="senior">Senior Citizen</option>
-                  <option value="other">Other / Freelance</option>
+                  {LIFESTYLE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -129,18 +237,19 @@ function ProfileModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
                 <select
                   id="profile-transport"
                   value={formData.transport}
-                  onChange={(e) =>
-                    setFormData({ ...formData, transport: e.target.value as TransportMode })
-                  }
+                  onChange={(e) => {
+                    const nextTransport = parseTransportMode(e.target.value);
+                    if (nextTransport) {
+                      setFormData((prev) => ({ ...prev, transport: nextTransport }));
+                    }
+                  }}
                   className="mt-1 w-full rounded-xl border border-slate-500 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-1"
                 >
-                  <option value="public_transit">Public Transit (Metro / Bus)</option>
-                  <option value="two_wheeler">Two-Wheeler (Motorcycle / Scooter)</option>
-                  <option value="car">Private Car (Solo)</option>
-                  <option value="carpool">Carpool / Shared Cab</option>
-                  <option value="walking">Walking</option>
-                  <option value="bicycle">Bicycle</option>
-                  <option value="wfh">No Daily Commute (Remote)</option>
+                  {TRANSPORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -158,8 +267,8 @@ function ProfileModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
                   id="profile-wakeup"
                   type="time"
                   value={formData.wakeUpTime}
-                  onChange={(e) => setFormData({ ...formData, wakeUpTime: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-slate-500 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-1"
+                  onChange={(e) => setFormData((prev) => ({ ...prev, wakeUpTime: e.target.value }))}
+                  className="mt-1 min-h-[44px] sm:min-h-[38px] w-full rounded-xl border border-slate-500 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-1"
                 />
               </div>
               <div>
@@ -173,8 +282,10 @@ function ProfileModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
                   id="profile-work-start"
                   type="time"
                   value={formData.workHoursStart}
-                  onChange={(e) => setFormData({ ...formData, workHoursStart: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-slate-500 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-1"
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, workHoursStart: e.target.value }))
+                  }
+                  className="mt-1 min-h-[44px] sm:min-h-[38px] w-full rounded-xl border border-slate-500 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-1"
                 />
               </div>
               <div>
@@ -188,8 +299,10 @@ function ProfileModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
                   id="profile-work-end"
                   type="time"
                   value={formData.workHoursEnd}
-                  onChange={(e) => setFormData({ ...formData, workHoursEnd: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-slate-500 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-1"
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, workHoursEnd: e.target.value }))
+                  }
+                  className="mt-1 min-h-[44px] sm:min-h-[38px] w-full rounded-xl border border-slate-500 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-1"
                 />
               </div>
               <div>
@@ -212,12 +325,18 @@ function ProfileModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
                   onChange={(e) => {
                     const nextDraft = e.target.value;
                     setCommuteMinutesDraft(nextDraft);
-                    if (commuteError && parseCommuteMinutesDraft(nextDraft).valid) {
+                    if (
+                      commuteError &&
+                      parseNumericDraft(nextDraft, COMMUTE_MINUTES_DRAFT_OPTIONS).valid
+                    ) {
                       setCommuteError(null);
                     }
                   }}
                   onBlur={() => {
-                    const validation = parseCommuteMinutesDraft(commuteMinutesDraft);
+                    const validation = parseNumericDraft(
+                      commuteMinutesDraft,
+                      COMMUTE_MINUTES_DRAFT_OPTIONS
+                    );
                     if (validation.valid) {
                       setCommuteError(null);
                       setCommuteMinutesDraft(String(validation.value));
@@ -229,7 +348,7 @@ function ProfileModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
                       setCommuteError(validation.error);
                     }
                   }}
-                  className="mt-1 w-full rounded-xl border border-slate-500 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-1"
+                  className="mt-1 min-h-[44px] sm:min-h-[38px] w-full rounded-xl border border-slate-500 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-1"
                 />
                 {commuteError ? (
                   <p
@@ -253,123 +372,29 @@ function ProfileModalDialog({ onClose }: Readonly<{ onClose: () => void }>) {
               <select
                 id="profile-exercise"
                 value={formData.exercisePreference}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    exercisePreference: e.target.value as UserPlannerProfile['exercisePreference'],
-                  })
-                }
+                onChange={(e) => {
+                  const nextExercise = parseExercisePreference(e.target.value);
+                  if (nextExercise) {
+                    setFormData((prev) => ({ ...prev, exercisePreference: nextExercise }));
+                  }
+                }}
                 className="mt-1 w-full rounded-xl border border-slate-500 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-1"
               >
-                <option value="morning_outdoor">
-                  Early Morning Outdoor (Jogging / Walking / Cycling)
-                </option>
-                <option value="morning_indoor">Morning Indoor (Yoga / Gym)</option>
-                <option value="evening_outdoor">Evening Outdoor Sports</option>
-                <option value="evening_indoor">Evening Indoor Workout</option>
-                <option value="none">Gentle Walking / Low Physical Exertion</option>
+                {EXERCISE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
               </select>
             </div>
           </fieldset>
 
-          {/* Section 2: Household & Sensitive Members */}
-          <fieldset className="rounded-2xl border border-slate-200/80 p-4 bg-slate-50/50">
-            <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-              <Home className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" /> Household &amp;
-              Facilities
-            </legend>
+          <HouseholdFacilitiesFieldset formData={formData} setFormData={setFormData} />
 
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs text-slate-800 cursor-pointer hover:bg-slate-50">
-                <input
-                  type="checkbox"
-                  checked={formData.hasChildren}
-                  onChange={(e) => setFormData({ ...formData, hasChildren: e.target.checked })}
-                  className="h-4 w-4 rounded border-slate-500 text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
-                />
-                <span>Children at Home</span>
-              </label>
-
-              <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs text-slate-800 cursor-pointer hover:bg-slate-50">
-                <input
-                  type="checkbox"
-                  checked={formData.hasSeniors}
-                  onChange={(e) => setFormData({ ...formData, hasSeniors: e.target.checked })}
-                  className="h-4 w-4 rounded border-slate-500 text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
-                />
-                <span>Older Adults (65+)</span>
-              </label>
-
-              <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs text-slate-800 cursor-pointer hover:bg-slate-50">
-                <input
-                  type="checkbox"
-                  checked={formData.hasSensitiveMembers}
-                  onChange={(e) =>
-                    setFormData({ ...formData, hasSensitiveMembers: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-slate-500 text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
-                />
-                <span>Pollution Sensitive (Allergies)</span>
-              </label>
-            </div>
-
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs text-slate-800 cursor-pointer hover:bg-slate-50">
-                <input
-                  type="checkbox"
-                  checked={formData.hasAirPurifier}
-                  onChange={(e) => setFormData({ ...formData, hasAirPurifier: e.target.checked })}
-                  className="h-4 w-4 rounded border-slate-500 text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
-                />
-                <span>Air Purifier Available</span>
-              </label>
-
-              <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs text-slate-800 cursor-pointer hover:bg-slate-50">
-                <input
-                  type="checkbox"
-                  checked={formData.hasKitchenExhaust}
-                  onChange={(e) =>
-                    setFormData({ ...formData, hasKitchenExhaust: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-slate-500 text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
-                />
-                <span>Kitchen Exhaust Fan Available</span>
-              </label>
-            </div>
-          </fieldset>
-
-          {/* Section 3: Budget Tier */}
-          <fieldset className="rounded-2xl border border-slate-200/80 p-4 bg-slate-50/50">
-            <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-              <DollarSign className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" /> Solution
-              Budget Preference
-            </legend>
-
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {(
-                [
-                  { id: 'no_cost', label: 'No-Cost', sub: 'Behavioral only' },
-                  { id: 'low_cost', label: 'Low-Cost', sub: 'Masks & sealing' },
-                  { id: 'moderate_budget', label: 'Moderate', sub: 'Purifiers & filters' },
-                ] as const
-              ).map((tier) => (
-                <button
-                  key={tier.id}
-                  type="button"
-                  onClick={() => setFormData({ ...formData, budgetTier: tier.id })}
-                  aria-pressed={formData.budgetTier === tier.id}
-                  className={`flex flex-col rounded-xl border p-2.5 text-center text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1 ${
-                    formData.budgetTier === tier.id
-                      ? 'border-emerald-700 bg-emerald-50 text-emerald-950 font-bold ring-1 ring-emerald-700'
-                      : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
-                  }`}
-                >
-                  <span>{tier.label}</span>
-                  <span className="text-[11px] text-slate-600 font-normal">{tier.sub}</span>
-                </button>
-              ))}
-            </div>
-          </fieldset>
+          <BudgetTierFieldset
+            budgetTier={formData.budgetTier}
+            onSelectTier={(tierId) => setFormData((prev) => ({ ...prev, budgetTier: tierId }))}
+          />
 
           {/* Form Actions */}
           <div className="flex items-center justify-end gap-3 pt-2">

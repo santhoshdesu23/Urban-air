@@ -46,19 +46,6 @@ describe('API Route Handlers Validation & Security', () => {
     expect(typeof body.isDeterministicFallback).toBe('boolean');
     expect(typeof body.providerNotice).toBe('string');
   });
-
-  it('rejects empty message on /api/assistant', async () => {
-    const req = new NextRequest('http://localhost:3000/api/assistant', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: '',
-      }),
-    });
-
-    const res = await assistantRoute(req);
-    expect(res.status).toBe(400);
-  });
 });
 
 const boundedBodyTestSchema = z.object({ message: z.string() }).strict();

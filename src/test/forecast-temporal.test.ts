@@ -401,7 +401,7 @@ describe('Forecast Temporal Resolution — Horizons, Outlook & Provenance Disclo
     const missingPoints = result.forecast.hourly.filter((p) => p.pm25 === null);
     expect(missingPoints.length).toBeGreaterThan(0);
     // Does NOT invent 0 or substitute fake defaults
-    expect(missingPoints[0].pm25).toBeNull();
+    expect(missingPoints[0]?.pm25).toBeNull();
   });
 
   it('23. tracks native model coverage count separately from interpolated sample count', () => {

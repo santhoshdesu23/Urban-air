@@ -262,10 +262,10 @@ describe('Data Integrity & Zero Fabricated Values Suite', () => {
 
     // Index 1 has missing particulates
     const secondHour = result.forecast.hourly[1];
-    expect(secondHour.pm25).toBeNull();
-    expect(secondHour.pm10).toBeNull();
-    expect(secondHour.cpcbAqi).toBeNull();
-    expect(secondHour.isFavorableForOutdoor).toBeNull();
+    expect(secondHour?.pm25).toBeNull();
+    expect(secondHour?.pm10).toBeNull();
+    expect(secondHour?.cpcbAqi).toBeNull();
+    expect(secondHour?.isFavorableForOutdoor).toBeNull();
   });
 
   // 14. Invalid timestamps in time array
@@ -401,7 +401,7 @@ describe('Data Integrity & Zero Fabricated Values Suite', () => {
       );
       const valid = await searchProvider.searchLocations('Pune');
       expect(valid).toHaveLength(1);
-      expect(valid[0].name).toBe('Pune');
+      expect(valid[0]?.name).toBe('Pune');
 
       vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
         new Response(JSON.stringify(['unexpected-array']), {
@@ -424,6 +424,53 @@ describe('Data Integrity & Zero Fabricated Values Suite', () => {
       await expect(searchProvider.searchLocations('Pune')).rejects.toThrow(
         'Geocoding failed with status: 503'
       );
+    });
+
+    it('21. converts CO from ug/m3 to mg/m3 consistently in both normal and fallback hourly paths without scaling other pollutants', () => {
+      const refNow = Date.UTC(2026, 4, 15, 10, 0, 0);
+      const normalRaw: OpenMeteoApiResponse = {
+        latitude: 28.61,
+        longitude: 77.2,
+        generationtime_ms: 1.1,
+        utc_offset_seconds: 0,
+        timezone: 'UTC',
+        hourly: {
+          time: ['2026-05-15T10:00', '2026-05-15T11:00'],
+          pm2_5: [95, 95],
+          pm10: [180, 180],
+          nitrogen_dioxide: [45, 45],
+          sulphur_dioxide: [12, 12],
+          carbon_monoxide: [1400, 1400],
+          ozone: [35, 35],
+          us_aqi: [172, 172],
+          european_aqi: [4, 4],
+        },
+      };
+
+      const fallbackRaw: OpenMeteoApiResponse = {
+        ...normalRaw,
+        hourly: {
+          ...normalRaw.hourly,
+          time: ['unparseable-t0', 'unparseable-t1'],
+        },
+      };
+
+      const normalNormalized = provider.normalizeResponse(normalRaw, 'Delhi', 'India', refNow);
+      const fallbackNormalized = provider.normalizeResponse(fallbackRaw, 'Delhi', 'India', refNow);
+
+      expect(normalNormalized.current.pollutants.CO.value).toBe(1.4);
+      expect(normalNormalized.forecast.hourly[0]?.co).toBe(1.4);
+      expect(fallbackNormalized.forecast.hourly[0]?.isSufficientData).toBe(false);
+      expect(fallbackNormalized.forecast.hourly[0]?.co).toBe(
+        normalNormalized.forecast.hourly[0]?.co
+      );
+      expect(fallbackNormalized.forecast.hourly[0]?.co).toBe(1.4);
+
+      expect(fallbackNormalized.forecast.hourly[0]?.pm25).toBe(95);
+      expect(fallbackNormalized.forecast.hourly[0]?.pm10).toBe(180);
+      expect(fallbackNormalized.forecast.hourly[0]?.no2).toBe(45);
+      expect(fallbackNormalized.forecast.hourly[0]?.so2).toBe(12);
+      expect(fallbackNormalized.forecast.hourly[0]?.o3).toBe(35);
     });
   });
 });

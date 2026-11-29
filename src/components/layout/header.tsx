@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Wind, MapPin, RefreshCw, Menu, X, Sparkles } from 'lucide-react';
-import { useApp } from '@/lib/context/app-context';
+import { useAirQuality } from '@/lib/context/app-context';
 import { LocationModal } from '../features/location/location-modal';
 import type { AQIStandard } from '@/types/air-quality';
 
@@ -51,7 +51,7 @@ function StandardSelectorBar({
 }>) {
   return (
     <div
-      className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
+      className="flex flex-wrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
       role="group"
       aria-label="Select air quality standard"
     >
@@ -151,7 +151,10 @@ function HeaderTopBanner() {
 
 function DesktopNav({ pathname }: Readonly<{ pathname: string }>) {
   return (
-    <nav className="hidden xl:flex items-center gap-0.5 2xl:gap-1" aria-label="Main Navigation">
+    <nav
+      className="hidden xl:flex flex-wrap items-center gap-0.5 2xl:gap-1"
+      aria-label="Main Navigation"
+    >
       {NAV_LINKS.map((link) => {
         const isActive = pathname === link.href;
         return (
@@ -220,13 +223,17 @@ function useHeaderRefreshAnnouncement(params: {
 }) {
   const { locationName, isLoadingAqi, aqiError, refreshAqi } = params;
   const [refreshAnnouncement, setRefreshAnnouncement] = useState('');
-  const pendingManualRefreshRef = useRef(false);
+  const refreshPhaseRef = useRef<'idle' | 'requested' | 'loading'>('idle');
 
   useEffect(() => {
-    if (!pendingManualRefreshRef.current || isLoadingAqi) {
+    if (refreshPhaseRef.current === 'requested' && isLoadingAqi) {
+      refreshPhaseRef.current = 'loading';
       return;
     }
-    pendingManualRefreshRef.current = false;
+    if (refreshPhaseRef.current !== 'loading' || isLoadingAqi) {
+      return;
+    }
+    refreshPhaseRef.current = 'idle';
     setRefreshAnnouncement(
       aqiError
         ? `Unable to refresh air quality data for ${locationName}.`
@@ -235,7 +242,7 @@ function useHeaderRefreshAnnouncement(params: {
   }, [aqiError, locationName, isLoadingAqi]);
 
   const handleManualRefresh = () => {
-    pendingManualRefreshRef.current = true;
+    refreshPhaseRef.current = 'requested';
     setRefreshAnnouncement(`Refreshing air quality data for ${locationName}...`);
     void refreshAqi();
   };
@@ -266,7 +273,7 @@ function useMobileMenuEscape(
 export function Header() {
   const pathname = usePathname();
   const { currentLocation, isLoadingAqi, aqiError, refreshAqi, activeStandard, setActiveStandard } =
-    useApp();
+    useAirQuality();
 
   const [locationModalPathname, setLocationModalPathname] = useState<string | null>(null);
   const [mobileMenuPathname, setMobileMenuPathname] = useState<string | null>(null);
@@ -293,9 +300,9 @@ export function Header() {
       {/* Top Banner: Verification & Source notice */}
       <HeaderTopBanner />
 
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6 xl:flex-nowrap xl:py-2.5">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6 xl:py-2.5">
         {/* Brand Logo */}
-        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-4 xl:flex-nowrap xl:gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-4 xl:gap-3">
           <Link
             href="/"
             className="group flex shrink-0 items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
@@ -319,19 +326,22 @@ export function Header() {
             type="button"
             onClick={() => setLocationModalPathname(pathname)}
             className="flex min-h-[36px] max-w-full shrink-0 items-center gap-1.5 rounded-full border border-slate-400 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm transition hover:bg-slate-100 hover:border-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1 sm:gap-2 sm:px-3"
-            aria-label={`Current location: ${currentLocation.name}. Click to change location.`}
           >
             <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+            <span className="sr-only">Current location: </span>
             <span className="max-w-[100px] truncate sm:max-w-[150px] xl:max-w-[120px]">
               {currentLocation.name}
             </span>
             <span className="text-slate-500" aria-hidden="true">
               ·
             </span>
+            <span className="sr-only">, </span>
             <span className="text-[11px] text-slate-700">{currentLocation.country}</span>
+            <span className="sr-only">, </span>
             <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-900">
               Change
             </span>
+            <span className="sr-only"> location</span>
           </button>
         </div>
 
@@ -339,7 +349,7 @@ export function Header() {
         <DesktopNav pathname={pathname} />
 
         {/* Right Action Tools: Standard Selector & Refresh */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <StandardSelectorBar activeStandard={activeStandard} onSelect={setActiveStandard} />
 
           {/* Refresh Button */}
@@ -352,7 +362,7 @@ export function Header() {
             title="Refresh air quality data"
           >
             <RefreshCw
-              className={`h-4 w-4 ${isLoadingAqi ? 'animate-spin text-emerald-700' : ''}`}
+              className={`h-4 w-4 ${isLoadingAqi ? 'motion-safe:animate-spin text-emerald-700' : ''}`}
               aria-hidden="true"
             />
           </button>

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AirQualityData, AQIStandard } from '@/types/air-quality';
 import { PRESET_LOCATIONS, PresetLocation } from '@/lib/air-quality/service';
 import { getAQIColor, getStandardBreakdownEntry } from '@/lib/air-quality/standards';
+import { fetchAirQualityForLocation, isAbortError } from '@/lib/api/client';
 import { ArrowLeftRight, AlertCircle, Loader2, MapPin } from 'lucide-react';
 
 interface LocationComparisonProps {
@@ -17,21 +18,6 @@ function getIndexForStandard(
 ): { aqi: number | null; category: string } {
   const entry = getStandardBreakdownEntry(data.current, standard);
   return { aqi: entry.aqi, category: entry.category };
-}
-
-async function fetchCityComparisonData(
-  preset: PresetLocation,
-  signal: AbortSignal
-): Promise<AirQualityData> {
-  const url = `/api/air-quality?lat=${preset.latitude}&lon=${preset.longitude}&name=${encodeURIComponent(
-    preset.name
-  )}&country=${encodeURIComponent(preset.country)}`;
-  const res = await fetch(url, { signal });
-  if (!res.ok) {
-    const errJson = await res.json().catch(() => ({}));
-    throw new Error(errJson.error ?? `HTTP ${res.status}`);
-  }
-  return (await res.json()) as AirQualityData;
 }
 
 function buildHotspotSummary(
@@ -107,12 +93,12 @@ async function executeCityComparison(params: {
   setIsLoading(true);
   setErrorText(null);
   try {
-    const data = await fetchCityComparisonData(selectedPreset, controller.signal);
-    if (!controller.signal.aborted) {
+    const data = await fetchAirQualityForLocation(selectedPreset, controller.signal);
+    if (!controller.signal.aborted && abortRef.current === controller) {
       setComparedData(data);
     }
   } catch (err: unknown) {
-    if (err instanceof DOMException && err.name === 'AbortError') return;
+    if (isAbortError(err) || controller.signal.aborted) return;
     setErrorText(
       err instanceof Error ? err.message : 'Unable to fetch comparison air quality right now.'
     );
@@ -318,7 +304,9 @@ export function LocationComparison({
             disabled={isLoading || !selectedPreset}
             className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 disabled:opacity-60"
           >
-            {isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}
+            {isLoading ? (
+              <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />
+            ) : null}
             Compare Cities
           </button>
         </div>

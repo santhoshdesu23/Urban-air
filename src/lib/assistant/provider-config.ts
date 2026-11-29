@@ -98,7 +98,9 @@ export function getProviderCandidates(): ProviderCandidate[] {
     process.env.OPENAI_API_KEY,
     process.env.OPENAI_API_KEY_1,
     process.env.OPENAI_API_KEY_2,
-  ].filter(Boolean) as string[];
+  ]
+    .map(nonEmptyValue)
+    .filter((key): key is string => key !== undefined);
   const openaiKeys = Array.from(new Set(rawOpenai));
 
   // 3. Direct Google Gemini candidates (primary, _1, _2)
@@ -106,7 +108,9 @@ export function getProviderCandidates(): ProviderCandidate[] {
     process.env.GOOGLE_GENERATIVE_AI_API_KEY,
     process.env.GOOGLE_GENERATIVE_AI_API_KEY_1,
     process.env.GOOGLE_GENERATIVE_AI_API_KEY_2,
-  ].filter(Boolean) as string[];
+  ]
+    .map(nonEmptyValue)
+    .filter((key): key is string => key !== undefined);
   const googleKeys = Array.from(new Set(rawGoogle));
 
   // Model selection

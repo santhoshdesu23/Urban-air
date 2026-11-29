@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useApp } from '@/lib/context/app-context';
+import { useAirQuality, usePlanner } from '@/lib/context/app-context';
 import { AqiCard } from '@/components/features/air-quality/aqi-card';
 import { PollutantGrid } from '@/components/features/air-quality/pollutant-grid';
 import { HourlyChart } from '@/components/features/air-quality/hourly-chart';
@@ -12,21 +12,48 @@ import { RoutineTimeline } from '@/components/features/planner/routine-timeline'
 import { ProfileModal } from '@/components/features/planner/profile-modal';
 import { Sparkles, ArrowRight, Home, TrendingDown, Loader2, AlertCircle } from 'lucide-react';
 
-export default function DashboardPage() {
-  const {
-    airQuality,
-    isLoadingAqi,
-    aqiError,
-    activeStandard,
-    setActiveStandard,
-    dailyPlan,
-    profile,
-    toggleRoutineComplete,
-    toggleRoutineSkip,
-    regeneratePlan,
-  } = useApp();
-
+function DashboardRoutineSection() {
+  const { dailyPlan, profile, toggleRoutineComplete, toggleRoutineSkip, regeneratePlan } =
+    usePlanner();
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+
+  return (
+    <>
+      <section aria-labelledby="daily-routine-teaser-heading" className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 id="daily-routine-teaser-heading" className="text-lg font-bold text-slate-900">
+              Personalized Air-Conscious Routine
+            </h2>
+            <p className="text-xs text-slate-600">
+              Tailored for your {profile.lifestyle.replace('_', ' ')} lifestyle and{' '}
+              {profile.transport.replace('_', ' ')} commute.
+            </p>
+          </div>
+          <Link
+            href="/planner"
+            className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-bold text-emerald-800 hover:text-emerald-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
+          >
+            Full Planner <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+
+        <RoutineTimeline
+          plan={dailyPlan}
+          onToggleComplete={toggleRoutineComplete}
+          onToggleSkip={toggleRoutineSkip}
+          onOpenProfile={() => setIsProfileModalOpen(true)}
+          onRegenerate={regeneratePlan}
+        />
+      </section>
+
+      {isProfileModalOpen ? <ProfileModal onClose={() => setIsProfileModalOpen(false)} /> : null}
+    </>
+  );
+}
+
+export default function DashboardPage() {
+  const { airQuality, isLoadingAqi, aqiError, activeStandard, setActiveStandard } = useAirQuality();
 
   if (isLoadingAqi && !airQuality) {
     return (
@@ -34,7 +61,10 @@ export default function DashboardPage() {
         role="status"
         className="flex min-h-[50vh] flex-col items-center justify-center text-center"
       >
-        <Loader2 className="h-10 w-10 animate-spin text-emerald-700" aria-hidden="true" />
+        <Loader2
+          className="h-10 w-10 motion-safe:animate-spin text-emerald-700"
+          aria-hidden="true"
+        />
         <h1 className="mt-4 text-base font-bold text-slate-800">
           Retrieving Copernicus Atmospheric Data...
         </h1>
@@ -103,33 +133,7 @@ export default function DashboardPage() {
       <LocationComparison currentData={airQuality} activeStandard={activeStandard} />
 
       {/* 6. Personalized Daily Routine Teaser (Module B) */}
-      <section aria-labelledby="daily-routine-teaser-heading" className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 id="daily-routine-teaser-heading" className="text-lg font-bold text-slate-900">
-              Personalized Air-Conscious Routine
-            </h2>
-            <p className="text-xs text-slate-600">
-              Tailored for your {profile.lifestyle.replace('_', ' ')} lifestyle and{' '}
-              {profile.transport.replace('_', ' ')} commute.
-            </p>
-          </div>
-          <Link
-            href="/planner"
-            className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-bold text-emerald-800 hover:text-emerald-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1"
-          >
-            Full Planner <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
-        </div>
-
-        <RoutineTimeline
-          plan={dailyPlan}
-          onToggleComplete={toggleRoutineComplete}
-          onToggleSkip={toggleRoutineSkip}
-          onOpenProfile={() => setIsProfileModalOpen(true)}
-          onRegenerate={regeneratePlan}
-        />
-      </section>
+      <DashboardRoutineSection />
 
       {/* 6. Quick Cross-Module Action Cards (Indoor, Impact, AI Assistant) */}
       <section aria-labelledby="explore-modules-heading">
@@ -216,9 +220,6 @@ export default function DashboardPage() {
           </Link>
         </div>
       </section>
-
-      {/* Profile Modal */}
-      {isProfileModalOpen ? <ProfileModal onClose={() => setIsProfileModalOpen(false)} /> : null}
     </div>
   );
 }

@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useApp } from '@/lib/context/app-context';
+import { usePlanner } from '@/lib/context/app-context';
 import { RoutineTimeline } from '@/components/features/planner/routine-timeline';
 import { ProfileModal } from '@/components/features/planner/profile-modal';
 import { SlidersHorizontal } from 'lucide-react';
 
 export default function PlannerPage() {
-  const { dailyPlan, toggleRoutineComplete, toggleRoutineSkip, regeneratePlan } = useApp();
+  const { dailyPlan, toggleRoutineComplete, toggleRoutineSkip, regeneratePlan } = usePlanner();
 
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 

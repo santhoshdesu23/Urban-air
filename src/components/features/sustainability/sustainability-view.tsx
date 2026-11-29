@@ -148,7 +148,7 @@ export function SustainabilityView() {
                 <div className="mt-1 font-bold text-slate-900">
                   {item.environmentalImpact.estimatedSaving}
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500">
+                <div className="mt-0.5 text-[11px] text-slate-600">
                   Basis: {item.environmentalImpact.factorBasis}
                 </div>
               </div>

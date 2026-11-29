@@ -466,5 +466,85 @@ describe('API Route Edge Cases & Contracts (T-4)', () => {
       expect(throttledRes.headers.get('Retry-After')).toBe('30');
       expect(throttledRes.headers.get('X-RateLimit-Limit')).toBe('60');
     });
+
+    it('preserves X-RateLimit-*, CORS, and Cache-Control headers on 400/413/415 body-parse errors across /api/assistant and /api/recommendations', async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('ALLOWED_ORIGINS', ALLOWED_ORIGIN);
+
+      const cases: Array<{
+        name: string;
+        invoke: (req: NextRequest) => Promise<Response>;
+        url: string;
+        headers: Record<string, string>;
+        body: string;
+        expectedStatus: number;
+      }> = [
+        {
+          name: '/api/assistant 415 unsupported media type',
+          invoke: postAssistant,
+          url: 'https://api.breathewise.test/api/assistant',
+          headers: { 'Content-Type': 'text/plain', origin: ALLOWED_ORIGIN },
+          body: '{"message":"hello"}',
+          expectedStatus: 415,
+        },
+        {
+          name: '/api/assistant 400 invalid JSON',
+          invoke: postAssistant,
+          url: 'https://api.breathewise.test/api/assistant',
+          headers: { 'Content-Type': 'application/json', origin: ALLOWED_ORIGIN },
+          body: '{"message":',
+          expectedStatus: 400,
+        },
+        {
+          name: '/api/assistant 413 oversized payload',
+          invoke: postAssistant,
+          url: 'https://api.breathewise.test/api/assistant',
+          headers: { 'Content-Type': 'application/json', origin: ALLOWED_ORIGIN },
+          body: JSON.stringify({ message: 'x'.repeat(70_000) }),
+          expectedStatus: 413,
+        },
+        {
+          name: '/api/recommendations 415 unsupported media type',
+          invoke: postRecommendations,
+          url: 'https://api.breathewise.test/api/recommendations',
+          headers: { 'Content-Type': 'text/plain', origin: ALLOWED_ORIGIN },
+          body: '{}',
+          expectedStatus: 415,
+        },
+        {
+          name: '/api/recommendations 400 schema error',
+          invoke: postRecommendations,
+          url: 'https://api.breathewise.test/api/recommendations',
+          headers: { 'Content-Type': 'application/json', origin: ALLOWED_ORIGIN },
+          body: JSON.stringify({ lat: 999, lon: 77 }),
+          expectedStatus: 400,
+        },
+        {
+          name: '/api/recommendations 413 oversized payload',
+          invoke: postRecommendations,
+          url: 'https://api.breathewise.test/api/recommendations',
+          headers: { 'Content-Type': 'application/json', origin: ALLOWED_ORIGIN },
+          body: JSON.stringify({
+            profile: BASE_PROFILE,
+            lat: 28.6,
+            lon: 77.2,
+            locationName: 'Y'.repeat(70_000),
+          }),
+          expectedStatus: 413,
+        },
+      ];
+
+      for (const tc of cases) {
+        const res = await tc.invoke(
+          new NextRequest(tc.url, { method: 'POST', headers: tc.headers, body: tc.body })
+        );
+        expect(res.status, tc.name).toBe(tc.expectedStatus);
+        expectNonCacheable(res);
+        expectAllowedCors(res);
+        expect(res.headers.get('X-RateLimit-Limit')).toBe('60');
+        expect(res.headers.get('X-RateLimit-Remaining')).toBe('59');
+        expect(res.headers.get('X-RateLimit-Reset')).toBeTruthy();
+      }
+    });
   });
 });

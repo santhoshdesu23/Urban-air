@@ -26,6 +26,7 @@ export async function POST(request: NextRequest) {
     async (rateLimitHeaders) => {
       const parseResult = await safeParseJsonBody(request, recommendationsRequestSchema, {
         customErrorMessage: 'Invalid profile data',
+        headers: rateLimitHeaders,
       });
       if (!parseResult.success) {
         return parseResult.response;
